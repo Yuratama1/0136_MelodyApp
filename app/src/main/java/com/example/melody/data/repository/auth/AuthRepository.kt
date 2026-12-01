@@ -12,4 +12,11 @@ interface AuthRepository {
     suspend fun requestPasswordRecovery(email: String)
 
     suspend fun resetPassword(email: String, otp: String, newPassword: String)
+
+    suspend fun logout(): LogoutResult
+}
+
+enum class LogoutResult {
+    ServerConfirmed,
+    LocalOnly,
 }

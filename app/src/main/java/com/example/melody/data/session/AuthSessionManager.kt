@@ -10,4 +10,6 @@ interface AuthSessionManager {
     suspend fun persistLoginSession(session: AuthSession)
 
     suspend fun getValidAccessToken(): String?
+
+    suspend fun endLocalSession()
 }

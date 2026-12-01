@@ -13,6 +13,8 @@ import com.example.melody.data.session.AuthSessionManager
 import com.example.melody.data.session.AuthSessionMapper
 import com.example.melody.data.session.EpochClock
 import com.example.melody.data.session.SessionPersistenceException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import com.example.melody.data.session.SessionResponseException
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
@@ -133,6 +135,32 @@ class SupabaseAuthRepository @Inject constructor(
         }
     }
 
+    override suspend fun logout(): LogoutResult {
+        var serverConfirmed = false
+        var cancellation: CancellationException? = null
+        val sessionManager = sessionManagerProvider.get()
+        try {
+            val accessToken = sessionManager.getValidAccessToken()
+            if (!accessToken.isNullOrBlank()) {
+                val response = authApiProvider.get().logout(
+                    authorization = "Bearer $accessToken",
+                    scope = LOCAL_LOGOUT_SCOPE,
+                )
+                serverConfirmed = response.isSuccessful
+            }
+        } catch (exception: CancellationException) {
+            cancellation = exception
+        } catch (_: Exception) {
+            // Local logout remains required even if the server cannot confirm revocation.
+        }
+
+        withContext(NonCancellable) {
+            sessionManager.endLocalSession()
+        }
+        cancellation?.let { throw it }
+        return if (serverConfirmed) LogoutResult.ServerConfirmed else LogoutResult.LocalOnly
+    }
+
     private suspend fun verifyRecoveryToken(email: String, otp: String): String {
         val response: AuthSessionDto = try {
             authApiProvider.get().verifyEmail(
@@ -237,6 +265,7 @@ class SupabaseAuthRepository @Inject constructor(
 
     private companion object {
         const val DISPLAY_NAME_KEY = "display_name"
+        const val LOCAL_LOGOUT_SCOPE = "local"
         const val RECOVERY_VERIFICATION_TYPE = "recovery"
         const val HTTP_TOO_MANY_REQUESTS = 429
         val INVALID_CREDENTIAL_STATUS_CODES = setOf(400, 422)

@@ -19,9 +19,10 @@ class AuthSessionManagerImpl @Inject constructor(
     private val epochClock: EpochClock,
 ) : AuthSessionManager {
     private val mutex = Mutex()
-    private val _authState = MutableStateFlow<AuthState>(AuthState.Unauthenticated)
+    private val _authState = MutableStateFlow<AuthState>(AuthState.Restoring)
     override val authState: StateFlow<AuthState> = _authState.asStateFlow()
     private var currentSession: AuthSession? = null
+    private var localCleanupPending = false
 
     override suspend fun restoreSession() = mutex.withLock {
         val session = try {
@@ -63,6 +64,7 @@ class AuthSessionManagerImpl @Inject constructor(
     }
 
     override suspend fun getValidAccessToken(): String? = mutex.withLock {
+        if (localCleanupPending) return@withLock null
         val session = try {
             currentSession ?: storage.read()
         } catch (cancellation: CancellationException) {
@@ -87,6 +89,28 @@ class AuthSessionManagerImpl @Inject constructor(
         } else {
             refreshLocked(session)
             (_authState.value as? AuthState.Authenticated)?.session?.accessToken
+        }
+    }
+
+    override suspend fun endLocalSession() = mutex.withLock {
+        localCleanupPending = true
+        try {
+            storage.clear()
+            currentSession = null
+            localCleanupPending = false
+            _authState.value = AuthState.Unauthenticated
+        } catch (cancellation: CancellationException) {
+            _authState.value = AuthState.Error(
+                SESSION_CLEAR_ERROR,
+                AuthState.Error.Recovery.ClearLocalSession,
+            )
+            throw cancellation
+        } catch (exception: Exception) {
+            _authState.value = AuthState.Error(
+                SESSION_CLEAR_ERROR,
+                AuthState.Error.Recovery.ClearLocalSession,
+            )
+            throw SessionCleanupException(exception)
         }
     }
 
@@ -145,3 +169,5 @@ class AuthSessionManagerImpl @Inject constructor(
 }
 
 class SessionPersistenceException(cause: Throwable) : Exception("Could not safely persist the session.", cause)
+
+class SessionCleanupException(cause: Throwable) : Exception("Could not safely clear the local session.", cause)

@@ -358,11 +358,77 @@ class SupabaseAuthRepositoryTest {
         assertEquals(AuthState.Unauthenticated, sessionManager.authState.value)
     }
 
+    @Test
+    fun logoutUsesLocalScopeAndClearsLocalSessionAfterServerConfirmation() = runBlocking {
+        sessionManager.persistedSession = testSession()
+        server.enqueue(MockResponse().setResponseCode(204))
+
+        val result = repository.logout()
+        val request = server.takeRequest()
+
+        assertEquals(LogoutResult.ServerConfirmed, result)
+        assertEquals("POST", request.method)
+        assertEquals("/auth/v1/logout?scope=local", request.path)
+        assertEquals("Bearer access-test", request.getHeader("Authorization"))
+        assertNull(sessionManager.persistedSession)
+        assertEquals(AuthState.Unauthenticated, sessionManager.authState.value)
+    }
+
+    @Test
+    fun logoutStillClearsLocalSessionWhenServerRejectsRequest() = runBlocking {
+        sessionManager.persistedSession = testSession()
+        server.enqueue(MockResponse().setResponseCode(503))
+
+        assertEquals(LogoutResult.LocalOnly, repository.logout())
+        assertNull(sessionManager.persistedSession)
+        assertEquals(AuthState.Unauthenticated, sessionManager.authState.value)
+        assertEquals("/auth/v1/logout?scope=local", server.takeRequest().path)
+    }
+
+    @Test
+    fun logoutStillClearsLocalSessionWhenServerConnectionFails() = runBlocking {
+        sessionManager.persistedSession = testSession()
+        server.shutdown()
+        serverIsRunning = false
+
+        assertEquals(LogoutResult.LocalOnly, repository.logout())
+        assertNull(sessionManager.persistedSession)
+        assertEquals(AuthState.Unauthenticated, sessionManager.authState.value)
+    }
+
+    @Test
+    fun logoutWithoutTokenSkipsServerAndEndsLocalSession() = runBlocking {
+        assertEquals(LogoutResult.LocalOnly, repository.logout())
+        assertEquals(0, server.requestCount)
+        assertNull(sessionManager.persistedSession)
+    }
+
+    @Test
+    fun logoutDoesNotReportSuccessWhenLocalCleanupFails() = runBlocking {
+        sessionManager.persistedSession = testSession()
+        sessionManager.failCleanup = true
+        server.enqueue(MockResponse().setResponseCode(204))
+
+        assertTrue(runCatching { repository.logout() }.isFailure)
+        assertTrue(sessionManager.authState.value is AuthState.Error)
+        assertEquals("/auth/v1/logout?scope=local", server.takeRequest().path)
+    }
+
     private companion object {
         val testJson = Json { ignoreUnknownKeys = true }
         const val TEST_NOW = 1_800_000_000L
         const val VERIFIED_LOGIN_JSON = """{"access_token":"access-test","refresh_token":"refresh-test","token_type":"bearer","expires_in":3600,"user":{"id":"user-1","email":"melody@example.com","email_confirmed_at":"2026-01-01T00:00:00Z","user_metadata":{"display_name":"Melody"}}}"""
         const val UNVERIFIED_LOGIN_JSON = """{"access_token":"access-test","refresh_token":"refresh-test","token_type":"bearer","expires_in":3600,"user":{"id":"user-1","email":"melody@example.com"}}"""
+
+        fun testSession() = AuthSession(
+            accessToken = "access-test",
+            refreshToken = "refresh-test",
+            tokenType = "bearer",
+            userId = "user-1",
+            email = "melody@example.com",
+            displayName = "Melody",
+            expiresAtEpochSeconds = TEST_NOW + 3600,
+        )
     }
 }
 
@@ -371,6 +437,7 @@ private class TestAuthSessionManager : AuthSessionManager {
     override val authState: StateFlow<AuthState> = state
     var persistedSession: AuthSession? = null
     var persistCalls: Int = 0
+    var failCleanup: Boolean = false
 
     override suspend fun restoreSession() = Unit
 
@@ -381,4 +448,13 @@ private class TestAuthSessionManager : AuthSessionManager {
     }
 
     override suspend fun getValidAccessToken(): String? = persistedSession?.accessToken
+
+    override suspend fun endLocalSession() {
+        if (failCleanup) {
+            state.value = AuthState.Error("test cleanup failure", AuthState.Error.Recovery.ClearLocalSession)
+            error("test cleanup failure")
+        }
+        persistedSession = null
+        state.value = AuthState.Unauthenticated
+    }
 }

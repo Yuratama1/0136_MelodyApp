@@ -6,6 +6,7 @@ import com.example.melody.core.common.UiState
 import com.example.melody.core.config.SupabaseConfig
 import com.example.melody.data.repository.auth.AuthRepository
 import com.example.melody.data.repository.auth.AuthRepositoryException
+import com.example.melody.data.repository.auth.LogoutResult
 import com.example.melody.data.session.AuthSessionManager
 import com.example.melody.data.session.AuthState
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -41,6 +42,9 @@ class AuthViewModel @Inject constructor(
 
     private val _passwordResetState = MutableStateFlow<UiState<Unit>>(UiState.Empty)
     val passwordResetState: StateFlow<UiState<Unit>> = _passwordResetState.asStateFlow()
+
+    private val _logoutState = MutableStateFlow<UiState<LogoutResult>>(UiState.Empty)
+    val logoutState: StateFlow<UiState<LogoutResult>> = _logoutState.asStateFlow()
 
     init {
         viewModelScope.launch { sessionManager.restoreSession() }
@@ -184,6 +188,36 @@ class AuthViewModel @Inject constructor(
         }
     }
 
+    fun logout() {
+        if (_logoutState.value is UiState.Loading) return
+        _logoutState.value = UiState.Loading
+        viewModelScope.launch {
+            try {
+                _logoutState.value = UiState.Success(authRepository.get().logout())
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                _logoutState.value = UiState.Error(LOCAL_LOGOUT_ERROR)
+            }
+        }
+    }
+
+    fun retrySessionRecovery() {
+        viewModelScope.launch {
+            val error = sessionManager.authState.value as? AuthState.Error ?: return@launch
+            when (error.recovery) {
+                AuthState.Error.Recovery.RestoreSession -> sessionManager.restoreSession()
+                AuthState.Error.Recovery.ClearLocalSession -> {
+                    runCatching { sessionManager.endLocalSession() }
+                }
+            }
+        }
+    }
+
+    fun clearLogoutState() {
+        if (_logoutState.value !is UiState.Loading) _logoutState.value = UiState.Empty
+    }
+
     fun clearRecoveryRequestState() {
         if (_recoveryRequestState.value !is UiState.Loading) _recoveryRequestState.value = UiState.Empty
     }
@@ -217,6 +251,7 @@ class AuthViewModel @Inject constructor(
         const val LOGIN_ERROR = "Login gagal. Periksa data Anda dan coba lagi."
         const val RECOVERY_UNAVAILABLE = "Pemulihan password belum tersedia. Coba lagi nanti."
         const val RESET_UNAVAILABLE = "Reset password belum tersedia. Coba lagi nanti."
+        const val LOCAL_LOGOUT_ERROR = "Sesi lokal belum dapat dibersihkan. Halaman akun tetap dikunci; coba lagi."
         const val RECOVERY_REQUEST_ERROR = "Permintaan pemulihan belum dapat diproses. Coba lagi nanti."
         const val PASSWORD_RESET_ERROR = "Password baru tidak dapat diperbarui. Coba lagi."
     }

@@ -42,6 +42,11 @@ class AuthSessionManagerTest {
     }
 
     @Test
+    fun startsInRestoringStateUntilStorageIsChecked() {
+        assertEquals(AuthState.Restoring, manager.authState.value)
+    }
+
+    @Test
     fun restoresStillValidSessionWithoutNetworkRefresh() = runBlocking {
         val session = session(expiresAt = NOW + 600)
         storage.savedSession = session
@@ -51,6 +56,36 @@ class AuthSessionManagerTest {
         assertEquals(AuthState.Authenticated(session), manager.authState.value)
         assertEquals(0, server.requestCount)
         assertEquals(session.accessToken, manager.getValidAccessToken())
+    }
+
+    @Test
+    fun localLogoutClearsMemoryStorageAndAccessToken() = runBlocking {
+        val session = session(expiresAt = NOW + 600)
+        storage.savedSession = session
+        manager.restoreSession()
+
+        manager.endLocalSession()
+
+        assertEquals(AuthState.Unauthenticated, manager.authState.value)
+        assertNull(storage.savedSession)
+        assertNull(manager.getValidAccessToken())
+    }
+
+    @Test
+    fun failedLocalCleanupBlocksTokensAndCanBeRetried() = runBlocking {
+        val session = session(expiresAt = NOW + 600)
+        storage.savedSession = session
+        manager.restoreSession()
+        storage.failClear = true
+
+        assertTrue(runCatching { manager.endLocalSession() }.exceptionOrNull() is SessionCleanupException)
+        assertEquals(AuthState.Error.Recovery.ClearLocalSession, (manager.authState.value as AuthState.Error).recovery)
+        assertNull(manager.getValidAccessToken())
+
+        storage.failClear = false
+        manager.endLocalSession()
+        assertEquals(AuthState.Unauthenticated, manager.authState.value)
+        assertNull(manager.getValidAccessToken())
     }
 
     @Test
@@ -165,10 +200,15 @@ class AuthSessionManagerTest {
     private class FakeAuthSessionStorage : AuthSessionStorage {
         var savedSession: AuthSession? = null
         var clearCount = 0
+        var failClear = false
 
         override suspend fun read(): AuthSession? = savedSession
         override suspend fun write(session: AuthSession) { savedSession = session }
-        override suspend fun clear() { savedSession = null; clearCount++ }
+        override suspend fun clear() {
+            if (failClear) error("test storage failure")
+            savedSession = null
+            clearCount++
+        }
     }
 
     private class FakeEpochClock(private val currentSeconds: Long) : EpochClock {
