@@ -1,19 +1,35 @@
 package com.example.melody.app.shell
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.compose.ui.Alignment
 import com.example.melody.app.navigation.MelodyNavHost
 import com.example.melody.app.navigation.MelodyRoute
+import com.example.melody.app.navigation.AuthGuardPolicy
+import com.example.melody.core.common.UiState
+import com.example.melody.data.repository.auth.LogoutResult
+import com.example.melody.data.session.AuthState
 import com.example.melody.feature.auth.AuthViewModel
 
 @Composable
@@ -21,9 +37,47 @@ fun MelodyAppShell(authViewModel: AuthViewModel) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
-    val showBottomBar = MelodyRoute.entries.any { it.route == currentDestination?.route }
+    val authState by authViewModel.authState.collectAsState()
+    val logoutState by authViewModel.logoutState.collectAsState()
+    val route = currentDestination?.route
+    val showBottomBar = authState is AuthState.Authenticated && MelodyRoute.entries.any { it.route == route }
+    val canRenderNavHost = AuthGuardPolicy.canDisplayRoute(authState, route) ||
+        (route == null && (authState is AuthState.Authenticated || authState == AuthState.Unauthenticated))
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(authState, route) {
+        val redirect = AuthGuardPolicy.redirectFor(authState, route) ?: return@LaunchedEffect
+        navController.navigate(redirect) {
+            when (authState) {
+                AuthState.Unauthenticated -> popUpTo(MelodyRoute.Home.route) { inclusive = true }
+                is AuthState.Authenticated -> popUpTo(com.example.melody.app.navigation.AuthRoute.Login) { inclusive = true }
+                else -> Unit
+            }
+            launchSingleTop = true
+        }
+    }
+
+    LaunchedEffect(logoutState) {
+        when (val result = logoutState) {
+            is UiState.Success -> {
+                snackbarHostState.showSnackbar(
+                    when (result.data) {
+                        LogoutResult.ServerConfirmed -> "Logout berhasil."
+                        LogoutResult.LocalOnly -> "Sesi lokal diakhiri, tetapi server belum mengonfirmasi logout."
+                    },
+                )
+                authViewModel.clearLogoutState()
+            }
+            is UiState.Error -> {
+                snackbarHostState.showSnackbar(result.message)
+                authViewModel.clearLogoutState()
+            }
+            else -> Unit
+        }
+    }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
             if (showBottomBar) {
                 NavigationBar {
@@ -53,10 +107,37 @@ fun MelodyAppShell(authViewModel: AuthViewModel) {
             }
         },
     ) { innerPadding ->
-        MelodyNavHost(
-            navController = navController,
-            authViewModel = authViewModel,
-            modifier = Modifier.padding(innerPadding),
-        )
+        Box(Modifier.fillMaxSize().padding(innerPadding)) {
+            if (canRenderNavHost) {
+                MelodyNavHost(
+                    navController = navController,
+                    authViewModel = authViewModel,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            if (!AuthGuardPolicy.canDisplayRoute(authState, route)) {
+                Surface(Modifier.fillMaxSize()) {
+                    when (authState) {
+                        AuthState.Restoring -> Box(contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator()
+                        }
+                        is AuthState.Error -> {
+                            val error = authState as AuthState.Error
+                            Column(
+                                modifier = Modifier.fillMaxSize(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+                            ) {
+                                Text(error.message)
+                                Button(onClick = authViewModel::retrySessionRecovery) {
+                                    Text("Coba lagi")
+                                }
+                            }
+                        }
+                        else -> Box(contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                    }
+                }
+            }
+        }
     }
 }

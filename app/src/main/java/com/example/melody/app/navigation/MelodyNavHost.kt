@@ -34,8 +34,7 @@ fun MelodyNavHost(
         composable(MelodyRoute.Library.route) { LibraryScreen() }
         composable(MelodyRoute.Profile.route) {
             ProfileScreen(
-                onLoginClick = { navController.navigate(AuthRoute.Login) },
-                onRegisterClick = { navController.navigate(AuthRoute.Register) },
+                viewModel = authViewModel,
             )
         }
         composable(AuthRoute.Login) {
@@ -43,12 +42,7 @@ fun MelodyNavHost(
                 viewModel = authViewModel,
                 onRegisterClick = { navController.navigate(AuthRoute.Register) },
                 onForgotPasswordClick = { navController.navigate(AuthRoute.ForgotPassword) },
-                onLoginSuccess = {
-                    navController.navigate(MelodyRoute.Home.route) {
-                        popUpTo(MelodyRoute.Home.route) { inclusive = false }
-                        launchSingleTop = true
-                    }
-                },
+                onLoginSuccess = {},
             )
         }
         composable(AuthRoute.ForgotPassword) {
