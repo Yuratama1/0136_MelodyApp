@@ -6,4 +6,6 @@ interface AuthSessionKeyProvider {
     fun getOrCreateKey(): SecretKey
 
     fun getExistingKey(): SecretKey?
+
+    fun invalidateKey()
 }

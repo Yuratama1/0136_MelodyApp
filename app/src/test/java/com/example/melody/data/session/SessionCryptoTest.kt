@@ -41,5 +41,7 @@ class SessionCryptoTest {
         override fun getOrCreateKey(): SecretKey = requireNotNull(key)
 
         override fun getExistingKey(): SecretKey? = key
+
+        override fun invalidateKey() { key = null }
     }
 }

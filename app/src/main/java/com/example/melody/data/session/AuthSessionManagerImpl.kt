@@ -25,12 +25,21 @@ class AuthSessionManagerImpl @Inject constructor(
     private var localCleanupPending = false
 
     override suspend fun restoreSession() = mutex.withLock {
+        if (cleanupPendingOrUnknown()) {
+            publishCleanupError()
+            return@withLock
+        }
+
         val session = try {
             currentSession ?: storage.read()
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (exception: SessionDataCorruptionException) {
             clearCorruptedSession()
+            return@withLock
+        } catch (_: SessionCleanupPendingException) {
+            localCleanupPending = true
+            publishCleanupError()
             return@withLock
         } catch (_: Exception) {
             _authState.value = AuthState.Error(SESSION_RESTORE_ERROR)
@@ -52,25 +61,40 @@ class AuthSessionManagerImpl @Inject constructor(
     }
 
     override suspend fun persistLoginSession(session: AuthSession) = mutex.withLock {
+        if (cleanupPendingOrUnknown()) {
+            publishCleanupError()
+            throw SessionCleanupException(IllegalStateException(SESSION_CLEAR_ERROR))
+        }
         try {
             storage.write(session)
             currentSession = session
             _authState.value = AuthState.Authenticated(session)
         } catch (cancellation: CancellationException) {
             throw cancellation
+        } catch (exception: SessionCleanupPendingException) {
+            localCleanupPending = true
+            publishCleanupError()
+            throw SessionCleanupException(exception)
         } catch (exception: Exception) {
             throw SessionPersistenceException(exception)
         }
     }
 
     override suspend fun getValidAccessToken(): String? = mutex.withLock {
-        if (localCleanupPending) return@withLock null
+        if (cleanupPendingOrUnknown()) {
+            publishCleanupError()
+            return@withLock null
+        }
         val session = try {
             currentSession ?: storage.read()
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (exception: SessionDataCorruptionException) {
             clearCorruptedSession()
+            return@withLock null
+        } catch (_: SessionCleanupPendingException) {
+            localCleanupPending = true
+            publishCleanupError()
             return@withLock null
         } catch (_: Exception) {
             _authState.value = AuthState.Error(SESSION_RESTORE_ERROR)
@@ -94,24 +118,56 @@ class AuthSessionManagerImpl @Inject constructor(
 
     override suspend fun endLocalSession() = mutex.withLock {
         localCleanupPending = true
+        _authState.value = AuthState.Error(
+            SESSION_CLEAR_IN_PROGRESS,
+            AuthState.Error.Recovery.ClearLocalSession,
+        )
+        var markerPersisted = false
+        var keyInvalidated = false
         try {
+            try {
+                storage.markCleanupPending()
+                markerPersisted = true
+            } catch (markerException: Exception) {
+                try {
+                    storage.invalidateSessionKey()
+                    keyInvalidated = true
+                } catch (keyException: Exception) {
+                    markerException.addSuppressed(keyException)
+                }
+            }
+
             storage.clear()
+            if (markerPersisted) storage.clearCleanupPending()
             currentSession = null
             localCleanupPending = false
             _authState.value = AuthState.Unauthenticated
         } catch (cancellation: CancellationException) {
-            _authState.value = AuthState.Error(
-                SESSION_CLEAR_ERROR,
-                AuthState.Error.Recovery.ClearLocalSession,
-            )
+            publishCleanupError(restartSafetyUnknown = !markerPersisted && !keyInvalidated)
             throw cancellation
         } catch (exception: Exception) {
-            _authState.value = AuthState.Error(
-                SESSION_CLEAR_ERROR,
-                AuthState.Error.Recovery.ClearLocalSession,
-            )
+            publishCleanupError(restartSafetyUnknown = !markerPersisted && !keyInvalidated)
             throw SessionCleanupException(exception)
         }
+    }
+
+    private suspend fun cleanupPendingOrUnknown(): Boolean {
+        if (localCleanupPending) return true
+        return try {
+            storage.isCleanupPending().also { if (it) localCleanupPending = true }
+        } catch (_: Exception) {
+            localCleanupPending = true
+            true
+        }
+    }
+
+    private fun publishCleanupError(restartSafetyUnknown: Boolean = false) {
+        val message = if (restartSafetyUnknown) {
+            SESSION_CLEAR_UNVERIFIED_ERROR
+        } else {
+            SESSION_CLEAR_ERROR
+        }
+        _authState.value = AuthState.Error(message, AuthState.Error.Recovery.ClearLocalSession)
     }
 
     private fun isAccessTokenValid(session: AuthSession): Boolean =
@@ -128,6 +184,9 @@ class AuthSessionManagerImpl @Inject constructor(
             _authState.value = AuthState.Authenticated(refreshed)
         } catch (cancellation: CancellationException) {
             throw cancellation
+        } catch (_: SessionCleanupPendingException) {
+            localCleanupPending = true
+            publishCleanupError()
         } catch (exception: HttpException) {
             if (exception.code() == HTTP_BAD_REQUEST || exception.code() == HTTP_UNAUTHORIZED) {
                 clearRejectedSession()
@@ -164,7 +223,9 @@ class AuthSessionManagerImpl @Inject constructor(
         const val SESSION_RESTORE_ERROR = "Sesi tersimpan tidak dapat dibaca. Coba lagi."
         const val SESSION_REFRESH_ERROR = "Sesi tidak dapat diperbarui sekarang. Coba lagi nanti."
         const val SESSION_NETWORK_ERROR = "Tidak dapat terhubung untuk memperbarui sesi. Periksa koneksi dan coba lagi."
-        const val SESSION_CLEAR_ERROR = "Sesi tidak dapat dibersihkan dengan aman."
+        const val SESSION_CLEAR_ERROR = "Sesi lokal belum dapat dibersihkan. Akses tetap dikunci; coba lagi."
+        const val SESSION_CLEAR_UNVERIFIED_ERROR = "Pembersihan sesi dan invalidasi tahan-restart gagal. Akses dikunci selama aplikasi berjalan, tetapi keamanan setelah restart belum dapat dipastikan. Coba lagi."
+        const val SESSION_CLEAR_IN_PROGRESS = "Pembersihan sesi lokal sedang berlangsung. Akses akun dikunci."
     }
 }
 

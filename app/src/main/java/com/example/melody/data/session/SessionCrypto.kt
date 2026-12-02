@@ -9,6 +9,8 @@ import javax.crypto.spec.GCMParameterSpec
 class SessionCrypto(
     private val keyProvider: AuthSessionKeyProvider,
 ) {
+    fun invalidateKey() = keyProvider.invalidateKey()
+
     fun encrypt(plaintext: ByteArray): ByteArray = try {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, keyProvider.getOrCreateKey())

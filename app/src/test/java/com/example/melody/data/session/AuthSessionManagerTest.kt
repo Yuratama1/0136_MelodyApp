@@ -82,10 +82,56 @@ class AuthSessionManagerTest {
         assertEquals(AuthState.Error.Recovery.ClearLocalSession, (manager.authState.value as AuthState.Error).recovery)
         assertNull(manager.getValidAccessToken())
 
+        manager.restoreSession()
+        assertEquals(AuthState.Error.Recovery.ClearLocalSession, (manager.authState.value as AuthState.Error).recovery)
+
+        val restartedManager = newManager()
+        restartedManager.restoreSession()
+        assertEquals(AuthState.Error.Recovery.ClearLocalSession, (restartedManager.authState.value as AuthState.Error).recovery)
+        assertNull(restartedManager.getValidAccessToken())
+
         storage.failClear = false
-        manager.endLocalSession()
-        assertEquals(AuthState.Unauthenticated, manager.authState.value)
+        restartedManager.endLocalSession()
+        assertEquals(AuthState.Unauthenticated, restartedManager.authState.value)
+        assertFalse(storage.cleanupPending)
+        assertNull(restartedManager.getValidAccessToken())
+    }
+
+    @Test
+    fun repeatedCleanupFailureRemainsLockedAndReportsWhenRestartProtectionFails() = runBlocking {
+        storage.savedSession = session(expiresAt = NOW + 600)
+        manager.restoreSession()
+        storage.failMarker = true
+        storage.failKeyInvalidation = true
+        storage.failClear = true
+
+        assertTrue(runCatching { manager.endLocalSession() }.isFailure)
+        val error = manager.authState.value as AuthState.Error
+        assertEquals(AuthState.Error.Recovery.ClearLocalSession, error.recovery)
+        assertTrue(error.message.contains("setelah restart belum dapat dipastikan"))
         assertNull(manager.getValidAccessToken())
+        manager.restoreSession()
+        assertEquals(AuthState.Error.Recovery.ClearLocalSession, (manager.authState.value as AuthState.Error).recovery)
+        assertNull(manager.getValidAccessToken())
+        assertTrue(runCatching { manager.endLocalSession() }.isFailure)
+        assertNull(manager.getValidAccessToken())
+    }
+
+    @Test
+    fun keyInvalidationFallbackPreventsSessionRestoreAfterRestart() = runBlocking {
+        storage.savedSession = session(expiresAt = NOW + 600)
+        manager.restoreSession()
+        storage.failMarker = true
+        storage.failClear = true
+
+        assertTrue(runCatching { manager.endLocalSession() }.isFailure)
+        assertTrue(storage.keyInvalidated)
+        assertNull(manager.getValidAccessToken())
+
+        val restartedManager = newManager()
+        restartedManager.restoreSession()
+        assertEquals(AuthState.Unauthenticated, restartedManager.authState.value)
+        assertNull(restartedManager.getValidAccessToken())
     }
 
     @Test
@@ -201,13 +247,30 @@ class AuthSessionManagerTest {
         var savedSession: AuthSession? = null
         var clearCount = 0
         var failClear = false
+        var cleanupPending = false
+        var failMarker = false
+        var failKeyInvalidation = false
+        var keyInvalidated = false
 
-        override suspend fun read(): AuthSession? = savedSession
+        override suspend fun read(): AuthSession? {
+            if (keyInvalidated && savedSession != null) throw SessionDataCorruptionException(IllegalStateException("invalidated key"))
+            return savedSession
+        }
         override suspend fun write(session: AuthSession) { savedSession = session }
         override suspend fun clear() {
             if (failClear) error("test storage failure")
             savedSession = null
             clearCount++
+        }
+        override suspend fun isCleanupPending(): Boolean = cleanupPending
+        override suspend fun markCleanupPending() {
+            if (failMarker) error("test marker failure")
+            cleanupPending = true
+        }
+        override suspend fun clearCleanupPending() { cleanupPending = false }
+        override suspend fun invalidateSessionKey() {
+            if (failKeyInvalidation) error("test key invalidation failure")
+            keyInvalidated = true
         }
     }
 

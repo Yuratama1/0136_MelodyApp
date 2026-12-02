@@ -31,6 +31,11 @@ class AndroidKeystoreSessionKeyProvider @Inject constructor() : AuthSessionKeyPr
         return keyStore.getKey(KEY_ALIAS, null) as? SecretKey
     }
 
+    override fun invalidateKey() {
+        val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        if (keyStore.containsAlias(KEY_ALIAS)) keyStore.deleteEntry(KEY_ALIAS)
+    }
+
     private companion object {
         const val ANDROID_KEYSTORE = "AndroidKeyStore"
         const val KEY_ALIAS = "com.example.melody.auth.session.aes.v1"

@@ -50,6 +50,39 @@ class EncryptedAuthSessionStorageTest {
     }
 
     @Test
+    fun cleanupMarkerSurvivesStorageRecreationAndBlocksSessionRead() = runBlocking {
+        val sessionFile = File(temporaryFolder.root, "auth-session.enc")
+        val storage = EncryptedAuthSessionStorage(sessionFile, codec)
+        storage.write(testSession())
+        storage.markCleanupPending()
+
+        val restartedStorage = EncryptedAuthSessionStorage(sessionFile, codec)
+        assertEquals(true, restartedStorage.isCleanupPending())
+        assertThrows(SessionCleanupPendingException::class.java) {
+            runBlocking { restartedStorage.read() }
+        }
+        Unit
+
+        restartedStorage.clear()
+        restartedStorage.clearCleanupPending()
+        assertEquals(false, EncryptedAuthSessionStorage(sessionFile, codec).isCleanupPending())
+    }
+
+    @Test
+    fun invalidatedEncryptionKeyMakesPersistedSessionUnreadableAfterRecreation() = runBlocking {
+        val sessionFile = File(temporaryFolder.root, "auth-session.enc")
+        val storage = EncryptedAuthSessionStorage(sessionFile, codec)
+        storage.write(testSession())
+
+        storage.invalidateSessionKey()
+
+        assertThrows(SessionDataCorruptionException::class.java) {
+            runBlocking { EncryptedAuthSessionStorage(sessionFile, codec).read() }
+        }
+        Unit
+    }
+
+    @Test
     fun corruptedCiphertextIsReportedForSafeRestorationHandling() = runBlocking {
         val sessionFile = File(temporaryFolder.root, "auth-session.enc")
         val storage = EncryptedAuthSessionStorage(sessionFile, codec)
@@ -75,8 +108,9 @@ class EncryptedAuthSessionStorageTest {
     )
 
     private class TestKeyProvider : AuthSessionKeyProvider {
-        private val key = SecretKeySpec(ByteArray(32) { (it + 1).toByte() }, "AES")
-        override fun getOrCreateKey(): SecretKey = key
-        override fun getExistingKey(): SecretKey = key
+        private var key: SecretKey? = SecretKeySpec(ByteArray(32) { (it + 1).toByte() }, "AES")
+        override fun getOrCreateKey(): SecretKey = requireNotNull(key)
+        override fun getExistingKey(): SecretKey? = key
+        override fun invalidateKey() { key = null }
     }
 }

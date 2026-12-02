@@ -8,6 +8,8 @@ class AuthSessionCodec @Inject constructor(
     private val crypto: SessionCrypto,
     private val json: Json,
 ) {
+    fun invalidateKey() = crypto.invalidateKey()
+
     fun encode(session: AuthSession): ByteArray =
         crypto.encrypt(json.encodeToString(session).toByteArray(Charsets.UTF_8))
 
