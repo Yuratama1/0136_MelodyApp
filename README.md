@@ -181,6 +181,103 @@ T-07 menyediakan registrasi dan verifikasi token email secara manual. T-08 menam
 
 Pengembangan dilakukan secara bertahap berdasarkan daftar task dan kriteria penerimaan yang telah disetujui. Fitur hanya akan dinyatakan selesai setelah implementasi dan bukti pengujiannya ditinjau.
 
+## Laporan Progres Mingguan
+
+Laporan ini merangkum perjalanan pengembangan Melody berdasarkan riwayat repository, dokumentasi proyek, dan hasil pengujian yang tersedia sampai **17 Desember 2026**. Aktivitas yang belum memiliki bukti implementasi atau pengujian ditandai secara eksplisit dan tidak dianggap selesai.
+
+### Minggu 1 — 22–28 November 2026
+**Fokus: Inisiasi proyek, dokumentasi, fondasi Android, dan autentikasi awal.**
+
+Aktivitas:
+- Memulai proyek Melody dan menyiapkan Mobile Repository serta API Repository.
+- Menyusun README awal untuk kedua repository dan panduan kerja AI Software Engineer melalui `AGENTS.md`.
+- Menyusun baseline kebutuhan dan dokumen SRS awal sebagai acuan pengembangan.
+- Menyiapkan fondasi Android menggunakan Kotlin dan Jetpack Compose.
+- Menata package aplikasi, mendokumentasikan arsitektur MVVM + Repository Pattern, menambahkan model shared UI State, dan membuat shell navigasi User.
+- Menyiapkan konfigurasi dan fondasi jaringan Supabase, kontrak Supabase Auth, dependency injection melalui Hilt, serta pengujian kontrak API.
+- Mengimplementasikan registrasi dan verifikasi email (T-07), login dan penyimpanan session terenkripsi (T-08), serta alur forgot password dan reset password (T-09).
+- Menambahkan pengujian untuk registrasi/verifikasi email dan pemulihan/reset password.
+
+Hasil:
+- Repository mobile dan API tersedia dengan dokumentasi awal.
+- Fondasi aplikasi Android dan integrasi awal Supabase Auth tersedia.
+- Alur registrasi, verifikasi email, login, dan pemulihan password telah diimplementasikan untuk ditinjau.
+- Session disimpan secara terenkripsi; kredensial rahasia tidak boleh dimasukkan ke repository.
+
+Bukti:
+- Riwayat commit Mobile Repository pada 22–25 November 2026.
+- Riwayat commit API Repository pada 24 November 2026.
+
+### Minggu 2 — 29 November–5 Desember 2026
+**Fokus: Penguatan session, logout, navigasi autentikasi, pengujian, dan penyelesaian dokumen SRS.**
+
+Aktivitas:
+- Mengimplementasikan logout lokal dan pembersihan session (T-10).
+- Menambahkan authentication navigation guard untuk membatasi akses ke route utama User.
+- Menambahkan mekanisme pemulihan pembersihan session yang tertunda (T-10-R1), termasuk marker cleanup persisten dan fallback invalidasi key Android Keystore.
+- Memperbarui dokumentasi progres autentikasi.
+- Melakukan validasi pada lingkungan Mac M3.
+- Menyusun SRS Melody versi 0.1 menjadi dokumen 97 halaman, mencakup arsitektur, Use Case User/Admin, class diagram, dan 39 Activity Diagram. Requirement FR-001–105, NFR-01–13, dan AC-MVP-01–30 dipertahankan.
+
+Hasil dan pengujian:
+- T-10 dan T-10-R1 tercatat dalam riwayat implementasi Mobile Repository.
+- Validasi yang dilaporkan pada 3 Desember menghasilkan **92/92 unit test lulus**, Debug Build berhasil, dan APK berhasil dibuat.
+- SRS versi 0.1 tersedia sebagai dokumen untuk ditinjau; pengesahan akademik belum tercatat dan kolom tanda tangan masih kosong.
+
+Batas verifikasi:
+- Emulator smoke test belum terverifikasi.
+- Koneksi Supabase live belum terverifikasi karena konfigurasi URL dan Publishable Key belum tersedia pada checkout yang diperiksa.
+- Keberhasilan build dan unit test tidak dianggap sebagai bukti bahwa seluruh alur autentikasi live telah berhasil.
+
+Bukti:
+- Riwayat commit Mobile Repository pada 1–2 Desember 2026.
+- Catatan validasi 3 Desember 2026 dan dokumentasi SRS 4 Desember 2026.
+
+### Minggu 3 — 6–12 Desember 2026
+**Fokus: Pemantauan dan pencatatan progres.**
+
+Status berdasarkan bukti yang tersedia:
+- Tidak ditemukan commit baru pada Mobile Repository maupun API Repository dalam periode ini.
+- Belum ada bukti repository yang cukup untuk menyatakan adanya fitur baru yang telah diimplementasikan atau diuji pada minggu ini.
+
+Catatan: keterangan ini hanya menunjukkan tidak adanya perubahan yang terverifikasi pada riwayat repository yang diperiksa; bukan kesimpulan bahwa tidak ada aktivitas di luar GitHub.
+
+### Minggu 4 — 13–17 Desember 2026
+**Fokus: Rekapitulasi progres dan pembaruan dokumentasi.**
+
+Status:
+- Sampai 17 Desember 2026, commit implementasi terbaru yang ditemukan pada Mobile Repository bertanggal 2 Desember 2026.
+- API Repository belum menunjukkan commit implementasi backend setelah dokumentasi awal 24 November 2026.
+- Laporan mingguan ini disiapkan untuk merangkum progres historis dan menjadi dasar pencatatan progres berikutnya.
+
+Catatan: pembaruan README ini merupakan pembaruan dokumentasi. Pembaruan tersebut tidak berarti ada fitur aplikasi baru yang selesai pada minggu ini.
+
+### Ringkasan Status Proyek
+
+| Area | Status berdasarkan bukti yang tersedia |
+|---|---|
+| Inisiasi dan repository | Tersedia |
+| Fondasi Android | Diimplementasikan |
+| Navigasi dasar User | Diimplementasikan |
+| Fondasi jaringan Supabase | Diimplementasikan; koneksi live belum diverifikasi |
+| Registrasi dan verifikasi email | Diimplementasikan untuk review |
+| Login dan session persistence | Diimplementasikan untuk review |
+| Forgot Password dan Reset Password | Diimplementasikan untuk review |
+| Logout dan navigation guard | Diimplementasikan untuk review |
+| Pengujian unit | 92/92 lulus pada validasi 3 Desember 2026 |
+| Emulator smoke test | Belum terverifikasi |
+| Integrasi Supabase live | Belum terverifikasi |
+| Katalog, playlist, favorit, riwayat, dan playback | Belum dinyatakan selesai berdasarkan bukti yang dicatat di atas |
+| Pengesahan akademik SRS | Belum tercatat |
+
+### Rencana Pencatatan Progres Berikutnya
+- Melanjutkan task sesuai baseline requirement dan task breakdown yang telah disetujui.
+- Mencatat setiap hasil implementasi berdasarkan commit, pengujian, dan bukti yang dapat diperiksa.
+- Memperbarui laporan mingguan tanpa mengubah requirement atau menambahkan fitur di luar scope.
+- Memverifikasi emulator dan koneksi Supabase live sebelum menyatakan integrasi terkait berhasil.
+
+---
+
 ## Tahapan Pengembangan
 
 Pengembangan Melody dibagi menjadi delapan fase:
