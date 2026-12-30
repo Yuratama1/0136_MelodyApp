@@ -34,7 +34,7 @@ object RegistrationValidator {
         return true
     }
 
-    private val EMAIL_PATTERN = Regex("^[^\\\\s@]+@[^\\\\s@]+\\\\.[^\\\\s@]{2,}$")
+    private val EMAIL_PATTERN = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$")
     private val COMMON_NAME_PUNCTUATION = setOf(
         '\'', '’', '-', '‐', '‑', '.', ',', '_', '(', ')',
     ).map(Char::code).toSet()
