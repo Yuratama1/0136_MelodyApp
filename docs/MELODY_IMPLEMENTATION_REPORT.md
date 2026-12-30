@@ -90,6 +90,18 @@ This is not a complete Melody implementation. No live Supabase project was conta
 
 - `supabase/tests/rls_privileges.sql` — test expectations and trusted-function checks only.
 
+### Backend files added to the implementation branch
+
+- `supabase/migrations/20261230042617_melody_database_foundation.sql`
+- `supabase/migrations/20261230093907_melody_auth_profile_provisioning.sql`
+- `supabase/migrations/20261230120000_melody_rls_privileges.sql`
+- `supabase/migrations/20261230190000_melody_play_history_trusted_recording.sql`
+- `supabase/tests/database_foundation.sql`
+- `supabase/tests/auth_profile_provisioning.sql`
+- `scripts/test-database-foundation.sh`
+- `scripts/test-auth-profile-provisioning.sh`
+- `scripts/test-rls-privileges.sh`
+
 No files were deleted. Existing untracked baseline documents and other artifacts were preserved.
 
 ## E. Backend Integration Matrix
@@ -140,13 +152,14 @@ No screenshot is included. `adb` is unavailable, so no emulator or device screen
 6. **Profile validation on direct API writes:** Android validates display-name updates, but the existing database migration only validates signup provisioning. Direct REST updates can bypass client validation unless server-side update validation is approved and added.
 7. **Visual/device checks:** No emulator/device was available through `adb`; accessibility behavior and device layout need instrumentation/manual review.
 8. **Lint warnings:** 22 warnings remain for target/dependency version advisories; dependencies were not upgraded as part of this task.
-9. **GitHub delivery:** No commit, push, or Pull Request has been performed yet. Branches are prepared; PM review should happen before treating this partial implementation as accepted.
+9. **GitHub delivery:** Local implementation commits exist, but branches are not pushed and no Pull Request has been created yet. PM review is still required before treating this partial implementation as accepted.
 
 ## I. Git Information
 
 - Android branch: `feature/melody-full-implementation`; starting HEAD `55e4db9`.
 - Backend branch: `feature/melody-full-implementation`; starting HEAD `d1f59b7`.
-- Commit hashes: pending.
+- Android commit: `68bc1b3 feat: add authenticated catalog and library client`.
+- Backend commit: `14207fd feat: add Melody database foundation and access controls`.
 - Push status: not pushed.
 - Pull Request: not created.
 - Existing untracked `.DS_Store` and backend baseline artifacts were preserved and are excluded from the intended change set.
