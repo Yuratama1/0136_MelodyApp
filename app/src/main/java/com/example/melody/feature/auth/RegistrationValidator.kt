@@ -1,15 +1,19 @@
 package com.example.melody.feature.auth
 
 object RegistrationValidator {
-    fun validate(displayName: String, email: String, password: String, confirmPassword: String): String? = when {
-        displayName.isBlank() -> DISPLAY_NAME_REQUIRED
-        email.isBlank() -> EMAIL_REQUIRED
-        !EMAIL_PATTERN.matches(email.trim()) -> EMAIL_INVALID
-        password.isBlank() -> PASSWORD_REQUIRED
-        password.length < MIN_PASSWORD_LENGTH -> PASSWORD_TOO_SHORT
-        confirmPassword.isBlank() -> CONFIRM_PASSWORD_REQUIRED
-        confirmPassword != password -> PASSWORDS_DO_NOT_MATCH
-        else -> null
+    fun validate(displayName: String, email: String, password: String, confirmPassword: String): String? {
+        val nameError = DisplayNameValidator.validate(displayName)
+        return when {
+            displayName.isBlank() -> DISPLAY_NAME_REQUIRED
+            nameError != null -> nameError
+            email.isBlank() -> EMAIL_REQUIRED
+            !EMAIL_PATTERN.matches(email.trim()) -> EMAIL_INVALID
+            password.isBlank() -> PASSWORD_REQUIRED
+            password.length < MIN_PASSWORD_LENGTH -> PASSWORD_TOO_SHORT
+            confirmPassword.isBlank() -> CONFIRM_PASSWORD_REQUIRED
+            confirmPassword != password -> PASSWORDS_DO_NOT_MATCH
+            else -> null
+        }
     }
 
     private val EMAIL_PATTERN = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$")

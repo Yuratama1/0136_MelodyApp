@@ -4,20 +4,22 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
-import androidx.compose.material3.MaterialTheme
+import com.example.melody.app.theme.MelodyTheme
 import com.example.melody.app.shell.MelodyAppShell
 import com.example.melody.feature.auth.AuthViewModel
+import com.example.melody.feature.catalog.CatalogViewModel
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     private val authViewModel: AuthViewModel by viewModels()
+    private val catalogViewModel: CatalogViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme {
-                MelodyAppShell(authViewModel)
+            MelodyTheme {
+                MelodyAppShell(authViewModel, catalogViewModel)
             }
         }
     }

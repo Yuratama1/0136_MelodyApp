@@ -31,9 +31,10 @@ import com.example.melody.core.common.UiState
 import com.example.melody.data.repository.auth.LogoutResult
 import com.example.melody.data.session.AuthState
 import com.example.melody.feature.auth.AuthViewModel
+import com.example.melody.feature.catalog.CatalogViewModel
 
 @Composable
-fun MelodyAppShell(authViewModel: AuthViewModel) {
+fun MelodyAppShell(authViewModel: AuthViewModel, catalogViewModel: CatalogViewModel) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
@@ -112,6 +113,7 @@ fun MelodyAppShell(authViewModel: AuthViewModel) {
                 MelodyNavHost(
                     navController = navController,
                     authViewModel = authViewModel,
+                    catalogViewModel = catalogViewModel,
                     modifier = Modifier.fillMaxSize(),
                 )
             }

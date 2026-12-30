@@ -3,6 +3,7 @@ package com.example.melody.core.di
 import com.example.melody.BuildConfig
 import com.example.melody.core.config.SupabaseConfig
 import com.example.melody.data.remote.auth.SupabaseAuthApi
+import com.example.melody.data.remote.catalog.SupabaseCatalogApi
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -58,4 +59,9 @@ object NetworkModule {
     @Singleton
     fun provideSupabaseAuthApi(retrofit: Retrofit): SupabaseAuthApi =
         retrofit.create(SupabaseAuthApi::class.java)
+
+    @Provides
+    @Singleton
+    fun provideSupabaseCatalogApi(retrofit: Retrofit): SupabaseCatalogApi =
+        retrofit.create(SupabaseCatalogApi::class.java)
 }

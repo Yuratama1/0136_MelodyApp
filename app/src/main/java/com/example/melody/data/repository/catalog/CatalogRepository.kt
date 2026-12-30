@@ -1,0 +1,43 @@
+package com.example.melody.data.repository.catalog
+
+import com.example.melody.data.remote.catalog.dto.AlbumDto
+import com.example.melody.data.remote.catalog.dto.ArtistDto
+import com.example.melody.data.remote.catalog.dto.GenreDto
+import com.example.melody.data.remote.catalog.dto.PlaylistDto
+import com.example.melody.data.remote.catalog.dto.ProfileDto
+import com.example.melody.data.remote.catalog.dto.SongDto
+
+data class CatalogSnapshot(
+    val songs: List<SongDto>,
+    val artists: List<ArtistDto>,
+    val albums: List<AlbumDto>,
+    val genres: List<GenreDto>,
+)
+
+data class CatalogSearchResults(
+    val songs: List<SongDto>,
+    val artists: List<ArtistDto>,
+    val albums: List<AlbumDto>,
+)
+
+data class LibrarySnapshot(
+    val playlists: List<PlaylistDto>,
+    val favoriteSongs: List<SongDto>,
+    val recentlyPlayedSongs: List<SongDto>,
+)
+
+data class PlaylistContents(val playlist: PlaylistDto, val songs: List<SongDto>)
+
+interface CatalogRepository {
+    suspend fun loadCatalog(): CatalogSnapshot
+    suspend fun search(query: String): CatalogSearchResults
+    suspend fun loadLibrary(): LibrarySnapshot
+    suspend fun loadProfile(userId: String): ProfileDto
+    suspend fun updateDisplayName(userId: String, displayName: String): ProfileDto
+    suspend fun createPlaylist(userId: String, name: String): PlaylistDto
+    suspend fun deletePlaylist(playlistId: String)
+    suspend fun loadPlaylist(playlist: PlaylistDto): PlaylistContents
+    suspend fun addSongToPlaylist(playlistId: String, songId: String)
+    suspend fun removeSongFromPlaylist(playlistId: String, songId: String)
+    suspend fun setFavorite(userId: String, songId: String, favorite: Boolean)
+}
