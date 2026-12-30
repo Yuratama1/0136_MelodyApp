@@ -68,6 +68,7 @@ fun RegisterScreen(
             onValueChange = { displayName = it; viewModel.clearRegistrationState() },
             modifier = Modifier.fillMaxWidth(),
             label = { Text("Nama tampilan") },
+            supportingText = { Text("3–50 karakter. Gunakan huruf, angka, spasi, atau tanda baca umum.") },
             singleLine = true,
             enabled = !loading,
         )

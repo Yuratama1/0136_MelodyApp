@@ -26,6 +26,46 @@ class RegistrationValidatorTest {
     }
 
     @Test
+    fun rejectsDisplayNameOutsideLengthBounds() {
+        assertEquals(
+            RegistrationValidator.DISPLAY_NAME_INVALID,
+            RegistrationValidator.validate("Al", "melody@example.com", "password1", "password1"),
+        )
+        assertEquals(
+            RegistrationValidator.DISPLAY_NAME_INVALID,
+            RegistrationValidator.validate("A".repeat(51), "melody@example.com", "password1", "password1"),
+        )
+    }
+
+    @Test
+    fun acceptsUnicodeNamesAndCommonPunctuation() {
+        assertNull(
+            RegistrationValidator.validate("Dewi Anggraini", "melody@example.com", "password1", "password1"),
+        )
+        assertNull(
+            RegistrationValidator.validate("李小龍", "melody@example.com", "password1", "password1"),
+        )
+        assertNull(
+            RegistrationValidator.validate("Anne-Marie O'Neil", "melody@example.com", "password1", "password1"),
+        )
+    }
+
+    @Test
+    fun rejectsUnsupportedDisplayNameCharacters() {
+        assertEquals(
+            RegistrationValidator.DISPLAY_NAME_INVALID,
+            RegistrationValidator.validate("Melody@", "melody@example.com", "password1", "password1"),
+        )
+    }
+
+    @Test
+    fun trimsDisplayNameForValidation() {
+        assertNull(
+            RegistrationValidator.validate("  Melody  ", "melody@example.com", "password1", "password1"),
+        )
+    }
+
+    @Test
     fun rejectsInvalidEmailAndShortPassword() {
         assertEquals(
             RegistrationValidator.EMAIL_INVALID,
