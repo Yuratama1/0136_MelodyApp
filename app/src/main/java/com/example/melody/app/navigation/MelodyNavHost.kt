@@ -18,12 +18,14 @@ import com.example.melody.feature.search.SearchScreen
 import com.example.melody.feature.auth.register.RegisterScreen
 import com.example.melody.feature.auth.verification.VerifyEmailScreen
 import com.example.melody.feature.catalog.CatalogViewModel
+import com.example.melody.feature.player.PlaybackViewModel
 
 @Composable
 fun MelodyNavHost(
     navController: NavHostController,
     authViewModel: AuthViewModel,
     catalogViewModel: CatalogViewModel,
+    playbackViewModel: PlaybackViewModel,
     modifier: Modifier = Modifier,
 ) {
     NavHost(
@@ -31,9 +33,9 @@ fun MelodyNavHost(
         startDestination = MelodyRoute.Home.route,
         modifier = modifier,
     ) {
-        composable(MelodyRoute.Home.route) { HomeScreen(catalogViewModel) }
-        composable(MelodyRoute.Search.route) { SearchScreen(catalogViewModel) }
-        composable(MelodyRoute.Library.route) { LibraryScreen(catalogViewModel) }
+        composable(MelodyRoute.Home.route) { HomeScreen(catalogViewModel, playbackViewModel) }
+        composable(MelodyRoute.Search.route) { SearchScreen(catalogViewModel, playbackViewModel) }
+        composable(MelodyRoute.Library.route) { LibraryScreen(catalogViewModel, playbackViewModel) }
         composable(MelodyRoute.Profile.route) {
             ProfileScreen(
                 viewModel = authViewModel,

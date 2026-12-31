@@ -449,6 +449,8 @@ private class TestAuthSessionManager : AuthSessionManager {
 
     override suspend fun getValidAccessToken(): String? = persistedSession?.accessToken
 
+    override suspend fun refreshAccessToken(): String? = persistedSession?.accessToken
+
     override suspend fun endLocalSession() {
         if (failCleanup) {
             state.value = AuthState.Error("test cleanup failure", AuthState.Error.Recovery.ClearLocalSession)

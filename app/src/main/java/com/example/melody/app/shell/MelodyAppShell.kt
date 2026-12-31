@@ -32,9 +32,11 @@ import com.example.melody.data.repository.auth.LogoutResult
 import com.example.melody.data.session.AuthState
 import com.example.melody.feature.auth.AuthViewModel
 import com.example.melody.feature.catalog.CatalogViewModel
+import com.example.melody.feature.player.PlaybackViewModel
+import com.example.melody.feature.player.PlaybackBar
 
 @Composable
-fun MelodyAppShell(authViewModel: AuthViewModel, catalogViewModel: CatalogViewModel) {
+fun MelodyAppShell(authViewModel: AuthViewModel, catalogViewModel: CatalogViewModel, playbackViewModel: PlaybackViewModel) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
@@ -105,6 +107,7 @@ fun MelodyAppShell(authViewModel: AuthViewModel, catalogViewModel: CatalogViewMo
                         )
                     }
                 }
+                PlaybackBar(playbackViewModel)
             }
         },
     ) { innerPadding ->
@@ -114,6 +117,7 @@ fun MelodyAppShell(authViewModel: AuthViewModel, catalogViewModel: CatalogViewMo
                     navController = navController,
                     authViewModel = authViewModel,
                     catalogViewModel = catalogViewModel,
+                    playbackViewModel = playbackViewModel,
                     modifier = Modifier.fillMaxSize(),
                 )
             }

@@ -30,9 +30,11 @@ import com.example.melody.feature.catalog.ErrorMessage
 import com.example.melody.feature.catalog.LoadingMessage
 import com.example.melody.feature.catalog.ScreenHeading
 import com.example.melody.feature.catalog.SongRow
+import com.example.melody.feature.player.PlaybackViewModel
+import com.example.melody.feature.catalog.CatalogArtwork
 
 @Composable
-fun SearchScreen(viewModel: CatalogViewModel) {
+fun SearchScreen(viewModel: CatalogViewModel, playbackViewModel: PlaybackViewModel) {
     val state by viewModel.search.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -64,7 +66,7 @@ fun SearchScreen(viewModel: CatalogViewModel) {
                 EmptyMessage("Belum ada hasil", "Coba kata kunci lain atau periksa kembali ejaannya.")
             }
             is UiState.Error -> item { ErrorMessage(current.message) { viewModel.search(query) } }
-            is UiState.Success -> searchContent(current.data, viewModel)
+            is UiState.Success -> searchContent(current.data, viewModel, playbackViewModel)
         }
     }
 }
@@ -72,6 +74,7 @@ fun SearchScreen(viewModel: CatalogViewModel) {
 private fun androidx.compose.foundation.lazy.LazyListScope.searchContent(
     results: CatalogSearchResults,
     viewModel: CatalogViewModel,
+    playbackViewModel: PlaybackViewModel,
 ) {
     if (results.songs.isEmpty() && results.artists.isEmpty() && results.albums.isEmpty()) {
         item { EmptyMessage("Belum ada hasil", "Coba kata kunci lain atau periksa kembali ejaannya.") }
@@ -80,19 +83,33 @@ private fun androidx.compose.foundation.lazy.LazyListScope.searchContent(
     if (results.songs.isNotEmpty()) {
         item { Text("Lagu", style = MaterialTheme.typography.titleLarge) }
         items(results.songs, key = { "song-${it.id}" }) { song ->
-            SongRow(song) { TextButton(onClick = { viewModel.setFavorite(song.id, true) }) { Text("♡") } }
+            SongRow(song, onPlay = { playbackViewModel.play(song) }) {
+                TextButton(onClick = { viewModel.setFavorite(song.id, true) }) { Text("♡") }
+            }
         }
     }
     if (results.artists.isNotEmpty()) {
         item { Text("Artis", style = MaterialTheme.typography.titleLarge) }
         items(results.artists, key = { "artist-${it.id}" }) { artist ->
-            Text(artist.name, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), style = MaterialTheme.typography.titleMedium)
+            androidx.compose.foundation.layout.Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                CatalogArtwork("artist", artist.id, viewModel, "Gambar ${artist.name}")
+                Text(artist.name, modifier = Modifier.padding(top = 10.dp), style = MaterialTheme.typography.titleMedium)
+            }
         }
     }
     if (results.albums.isNotEmpty()) {
         item { Text("Album", style = MaterialTheme.typography.titleLarge) }
         items(results.albums, key = { "album-${it.id}" }) { album ->
-            Text(album.title, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), style = MaterialTheme.typography.titleMedium)
+            androidx.compose.foundation.layout.Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                CatalogArtwork("artwork", album.id, viewModel, "Sampul ${album.title}")
+                Text(album.title, modifier = Modifier.padding(top = 10.dp), style = MaterialTheme.typography.titleMedium)
+            }
         }
     }
 }

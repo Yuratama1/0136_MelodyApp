@@ -2,8 +2,12 @@ package com.example.melody.core.di
 
 import com.example.melody.BuildConfig
 import com.example.melody.core.config.SupabaseConfig
+import com.example.melody.core.config.KtorConfig
 import com.example.melody.data.remote.auth.SupabaseAuthApi
 import com.example.melody.data.remote.catalog.SupabaseCatalogApi
+import com.example.melody.data.remote.playback.PlaybackApi
+import com.example.melody.data.repository.playback.KtorPlaybackRepository
+import com.example.melody.data.repository.playback.PlaybackRepository
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -14,6 +18,8 @@ import okhttp3.OkHttpClient
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import javax.inject.Singleton
+import dagger.Binds
+import javax.inject.Named
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -24,6 +30,10 @@ object NetworkModule {
         projectUrl = BuildConfig.SUPABASE_URL,
         publishableKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY,
     )
+
+    @Provides
+    @Singleton
+    fun provideKtorConfig(): KtorConfig = KtorConfig(BuildConfig.KTOR_URL)
 
     @Provides
     @Singleton
@@ -64,4 +74,26 @@ object NetworkModule {
     @Singleton
     fun provideSupabaseCatalogApi(retrofit: Retrofit): SupabaseCatalogApi =
         retrofit.create(SupabaseCatalogApi::class.java)
+
+    @Provides
+    @Singleton
+    @Named("ktorRetrofit")
+    fun provideKtorRetrofit(config: KtorConfig, json: Json): Retrofit = Retrofit.Builder()
+        .baseUrl(if (config.isConfigured) config.requireBaseUrl() else "https://ktor.invalid/")
+        .client(OkHttpClient.Builder().build())
+        .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
+        .build()
+
+    @Provides
+    @Singleton
+    fun providePlaybackApi(@Named("ktorRetrofit") retrofit: Retrofit): PlaybackApi =
+        retrofit.create(PlaybackApi::class.java)
+}
+
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class PlaybackRepositoryModule {
+    @Binds
+    @Singleton
+    abstract fun bindPlaybackRepository(repository: KtorPlaybackRepository): PlaybackRepository
 }

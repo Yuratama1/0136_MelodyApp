@@ -38,6 +38,7 @@ val localProperties = Properties().apply {
 }
 val supabaseUrl = localProperties.getProperty("supabase.url", "").trim()
 val supabasePublishableKey = localProperties.getProperty("supabase.publishableKey", "").trim()
+val ktorUrl = localProperties.getProperty("ktor.url", "").trim()
 
 require(supabasePublishableKey.isBlank() || supabasePublishableKey.startsWith("sb_publishable_")) {
     "supabase.publishableKey must be a Supabase Publishable Key (sb_publishable_); " +
@@ -62,6 +63,7 @@ android {
             "SUPABASE_PUBLISHABLE_KEY",
             supabasePublishableKey.toBuildConfigStringLiteral(),
         )
+        buildConfigField("String", "KTOR_URL", ktorUrl.toBuildConfigStringLiteral())
     }
 
     buildTypes {
@@ -111,6 +113,7 @@ dependencies {
     ksp(libs.dagger.hilt.compiler)
 
     implementation(libs.androidx.media3.exoplayer)
+    implementation(libs.coil.compose)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 

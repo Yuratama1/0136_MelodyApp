@@ -151,6 +151,25 @@ class AuthSessionManagerImpl @Inject constructor(
         }
     }
 
+    override suspend fun refreshAccessToken(): String? = mutex.withLock {
+        if (cleanupPendingOrUnknown()) {
+            publishCleanupError()
+            return@withLock null
+        }
+        val session = try {
+            currentSession ?: storage.read()
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            _authState.value = AuthState.Unauthenticated
+            return@withLock null
+        } ?: return@withLock null
+
+        currentSession = session
+        refreshLocked(session)
+        (_authState.value as? AuthState.Authenticated)?.session?.accessToken
+    }
+
     private suspend fun cleanupPendingOrUnknown(): Boolean {
         if (localCleanupPending) return true
         return try {

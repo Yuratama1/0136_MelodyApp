@@ -33,9 +33,10 @@ import com.example.melody.feature.catalog.ErrorMessage
 import com.example.melody.feature.catalog.LoadingMessage
 import com.example.melody.feature.catalog.ScreenHeading
 import com.example.melody.feature.catalog.SongRow
+import com.example.melody.feature.player.PlaybackViewModel
 
 @Composable
-fun LibraryScreen(viewModel: CatalogViewModel) {
+fun LibraryScreen(viewModel: CatalogViewModel, playbackViewModel: PlaybackViewModel) {
     val state by viewModel.library.collectAsStateWithLifecycle()
     val playlistState by viewModel.playlistContents.collectAsStateWithLifecycle()
     var showCreate by rememberSaveable { mutableStateOf(false) }
@@ -78,7 +79,7 @@ fun LibraryScreen(viewModel: CatalogViewModel) {
                     item { EmptyMessage("Belum ada lagu favorit", "Lagu yang kamu favoritkan akan tersimpan di sini.") }
                 } else {
                     items(current.data.favoriteSongs, key = { "favorite-${it.id}" }) { song ->
-                        SongRow(song) {
+                        SongRow(song, onPlay = { playbackViewModel.play(song) }) {
                             TextButton(onClick = { viewModel.setFavorite(song.id, false) }) { Text("Hapus") }
                             TextButton(
                                 onClick = { songToAdd = song },
@@ -91,7 +92,9 @@ fun LibraryScreen(viewModel: CatalogViewModel) {
                 if (current.data.recentlyPlayedSongs.isEmpty()) {
                     item { EmptyMessage("Belum ada riwayat", "Lagu yang memenuhi aturan pencatatan akan tampil di sini.") }
                 } else {
-                    items(current.data.recentlyPlayedSongs, key = { "history-${it.id}" }) { song -> SongRow(song) }
+                    items(current.data.recentlyPlayedSongs, key = { "history-${it.id}" }) { song ->
+                        SongRow(song, onPlay = { playbackViewModel.play(song) })
+                    }
                 }
             }
         }
@@ -151,7 +154,7 @@ fun LibraryScreen(viewModel: CatalogViewModel) {
             text = { Text(selected.message) },
             confirmButton = { TextButton(onClick = viewModel::closePlaylist) { Text("Tutup") } },
         )
-        is UiState.Success -> PlaylistDialog(selected.data, viewModel)
+        is UiState.Success -> PlaylistDialog(selected.data, viewModel, playbackViewModel)
     }
 }
 
@@ -171,7 +174,7 @@ private fun PlaylistRow(playlist: PlaylistDto, onOpen: () -> Unit, onDelete: () 
 }
 
 @Composable
-private fun PlaylistDialog(contents: PlaylistContents, viewModel: CatalogViewModel) {
+private fun PlaylistDialog(contents: PlaylistContents, viewModel: CatalogViewModel, playbackViewModel: PlaybackViewModel) {
     AlertDialog(
         onDismissRequest = viewModel::closePlaylist,
         title = { Text(contents.playlist.name) },
@@ -183,6 +186,7 @@ private fun PlaylistDialog(contents: PlaylistContents, viewModel: CatalogViewMod
                     contents.songs.forEach { song ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(song.title, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { playbackViewModel.play(song) }) { Text("Putar") }
                             TextButton(onClick = { viewModel.removeSongFromPlaylist(contents.playlist.id, song.id) }) { Text("Hapus") }
                         }
                     }

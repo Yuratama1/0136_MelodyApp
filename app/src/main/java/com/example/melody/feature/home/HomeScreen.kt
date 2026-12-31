@@ -23,9 +23,11 @@ import com.example.melody.feature.catalog.ErrorMessage
 import com.example.melody.feature.catalog.LoadingMessage
 import com.example.melody.feature.catalog.ScreenHeading
 import com.example.melody.feature.catalog.SongRow
+import com.example.melody.feature.player.PlaybackViewModel
+import com.example.melody.feature.catalog.CatalogArtwork
 
 @Composable
-fun HomeScreen(viewModel: CatalogViewModel) {
+fun HomeScreen(viewModel: CatalogViewModel, playbackViewModel: PlaybackViewModel) {
     val state by viewModel.home.collectAsStateWithLifecycle()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -42,7 +44,7 @@ fun HomeScreen(viewModel: CatalogViewModel) {
             UiState.Loading -> item { LoadingMessage() }
             UiState.Empty -> item { EmptyMessage("Katalog masih kosong", "Lagu dan koleksi akan muncul di sini setelah tersedia di backend.") }
             is UiState.Error -> item { ErrorMessage(current.message, viewModel::refreshHome) }
-            is UiState.Success -> catalogContent(current.data, viewModel)
+            is UiState.Success -> catalogContent(current.data, viewModel, playbackViewModel)
         }
     }
 }
@@ -50,13 +52,22 @@ fun HomeScreen(viewModel: CatalogViewModel) {
 private fun androidx.compose.foundation.lazy.LazyListScope.catalogContent(
     snapshot: CatalogSnapshot,
     viewModel: CatalogViewModel,
+    playbackViewModel: PlaybackViewModel,
 ) {
     item { Text("Lagu", style = MaterialTheme.typography.titleLarge) }
     if (snapshot.songs.isEmpty()) {
         item { EmptyMessage("Belum ada lagu", "Katalog belum memiliki lagu untuk ditampilkan.") }
     } else {
         items(snapshot.songs, key = { it.id }) { song ->
-            SongRow(song) { TextButton(onClick = { viewModel.setFavorite(song.id, true) }) { Text("♡") } }
+            SongRow(
+                song,
+                onPlay = { playbackViewModel.play(song) },
+                artwork = snapshot.albums.firstOrNull { it.id == song.albumId }?.let { album ->
+                    { CatalogArtwork("artwork", album.id, viewModel, "Sampul ${album.title}") }
+                },
+            ) {
+                TextButton(onClick = { viewModel.setFavorite(song.id, true) }) { Text("♡") }
+            }
         }
     }
     item {

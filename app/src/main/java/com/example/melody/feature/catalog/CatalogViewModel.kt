@@ -12,6 +12,7 @@ import com.example.melody.data.repository.catalog.ProfileUnavailableException
 import com.example.melody.data.remote.catalog.dto.ProfileDto
 import com.example.melody.data.session.AuthSessionManager
 import com.example.melody.data.session.AuthState
+import com.example.melody.data.repository.playback.PlaybackRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import javax.inject.Provider
@@ -26,6 +27,7 @@ import kotlinx.coroutines.launch
 class CatalogViewModel @Inject constructor(
     private val repositoryProvider: Provider<CatalogRepository>,
     private val sessionManager: AuthSessionManager,
+    private val playbackRepository: PlaybackRepository,
 ) : ViewModel() {
     private val _home = MutableStateFlow<UiState<CatalogSnapshot>>(UiState.Empty)
     val home: StateFlow<UiState<CatalogSnapshot>> = _home.asStateFlow()
@@ -65,6 +67,9 @@ class CatalogViewModel @Inject constructor(
     }
 
     fun refreshHome() = loadInto(_home) { repositoryProvider.get().loadCatalog() }
+
+    suspend fun publicArtworkUrl(kind: String, catalogId: String): String =
+        playbackRepository.publicArtworkUrl(kind, catalogId).url
 
     fun refreshLibrary() = loadInto(_library) { repositoryProvider.get().loadLibrary() }
 

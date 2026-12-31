@@ -13,13 +13,22 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.melody.data.remote.catalog.dto.SongDto
+import coil.compose.SubcomposeAsyncImage
+import coil.compose.SubcomposeAsyncImageContent
+import coil.compose.AsyncImagePainter
+import androidx.compose.ui.layout.ContentScale
+import com.example.melody.feature.catalog.CatalogViewModel
+import kotlinx.coroutines.CancellationException
 
 @Composable
 internal fun ScreenHeading(title: String, subtitle: String? = null) {
@@ -73,7 +82,13 @@ internal fun EmptyMessage(title: String, body: String) {
 }
 
 @Composable
-internal fun SongRow(song: SongDto, modifier: Modifier = Modifier, trailing: @Composable (() -> Unit)? = null) {
+internal fun SongRow(
+    song: SongDto,
+    modifier: Modifier = Modifier,
+    onPlay: (() -> Unit)? = null,
+    artwork: (@Composable () -> Unit)? = null,
+    trailing: @Composable (() -> Unit)? = null,
+) {
     Card(
         modifier = modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -84,7 +99,9 @@ internal fun SongRow(song: SongDto, modifier: Modifier = Modifier, trailing: @Co
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(13.dp),
         ) {
-            Surface(
+            if (artwork != null) {
+                artwork()
+            } else Surface(
                 modifier = Modifier.size(42.dp),
                 shape = RoundedCornerShape(14.dp),
                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.13f),
@@ -101,7 +118,49 @@ internal fun SongRow(song: SongDto, modifier: Modifier = Modifier, trailing: @Co
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            if (onPlay != null) {
+                Button(onClick = onPlay) { Text("Putar") }
+            }
             trailing?.invoke()
+        }
+    }
+}
+
+@Composable
+internal fun CatalogArtwork(kind: String, catalogId: String, viewModel: CatalogViewModel, contentDescription: String) {
+    val url = produceState<String?>(initialValue = null, kind, catalogId) {
+        try {
+            value = viewModel.publicArtworkUrl(kind, catalogId)
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            value = null
+        }
+    }.value
+    Surface(
+        modifier = Modifier.size(42.dp),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.13f),
+    ) {
+        if (url == null) {
+            androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+                Text("♫", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleLarge)
+            }
+        } else {
+            SubcomposeAsyncImage(
+                model = url,
+                contentDescription = contentDescription,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(42.dp),
+            ) {
+                when (painter.state) {
+                    is AsyncImagePainter.State.Success -> SubcomposeAsyncImageContent()
+                    is AsyncImagePainter.State.Loading -> CircularProgressIndicator(Modifier.size(20.dp))
+                    else -> androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+                        Text("♫", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleLarge)
+                    }
+                }
+            }
         }
     }
 }

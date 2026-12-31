@@ -149,13 +149,14 @@ Konfigurasi lokal Supabase dibaca dari `local.properties` dan disediakan ke apli
 ```properties
 supabase.url=https://YOUR_PROJECT_REF.supabase.co
 supabase.publishableKey=sb_publishable_YOUR_KEY
+ktor.url=https://YOUR_KTOR_API_HOST/
 ```
 
-Build tetap berjalan jika kedua nilai tersebut belum tersedia; konfigurasi akan berstatus belum siap dan konfigurasi invalid menghasilkan pesan tanpa menampilkan key. Project URL harus menggunakan HTTPS. Gradle hanya menerima key dengan prefix Publishable Key `sb_publishable_` dan menolak key berprefix secret.
+Build tetap berjalan jika nilai belum tersedia; konfigurasi akan berstatus belum siap dan konfigurasi invalid menghasilkan pesan tanpa menampilkan key. Project URL dan Ktor URL harus menggunakan HTTPS. Gradle hanya menerima key dengan prefix Publishable Key `sb_publishable_` dan menolak key berprefix secret.
 
-Publishable Key adalah key publik untuk client, bukan autentikasi pengguna. Jangan pernah memasukkan Supabase Secret Key atau Service Role Key ke aplikasi, `BuildConfig`, atau repository. Pembatasan akses data harus ditegakkan oleh PostgreSQL Row Level Security (RLS). OkHttp menambahkan Publishable Key melalui header `apikey`; belum ada JWT pengguna, endpoint tabel, atau request data produk pada fondasi ini.
+Publishable Key adalah key publik untuk client, bukan autentikasi pengguna. Jangan pernah memasukkan Supabase Secret Key atau Service Role Key ke aplikasi, `BuildConfig`, atau repository. Pembatasan akses data harus ditegakkan oleh PostgreSQL Row Level Security (RLS). Request PostgREST menggunakan Publishable Key dan access token sesi; request Ktor untuk signed audio URL dan Play History menggunakan access token aktif. Ktor URL tidak boleh berisi credential.
 
-Supabase Project URL dan Publishable Key belum dikonfigurasi pada checkout ini. Karena itu, koneksi backend belum diuji dan tidak diklaim berhasil.
+Supabase Project URL, Publishable Key, dan Ktor URL belum diverifikasi untuk koneksi live pada checkout ini. Unit test menggunakan MockWebServer; koneksi backend live belum diklaim berhasil.
 
 Autentikasi menggunakan Supabase Auth. File audio katalog dan gambar katalog disimpan melalui Supabase Storage. Pencarian metadata musik publik dilakukan secara terpisah melalui MusicBrainz API dan tidak menggantikan basis data utama Melody.
 
