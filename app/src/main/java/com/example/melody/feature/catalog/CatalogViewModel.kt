@@ -13,6 +13,12 @@ import com.example.melody.data.remote.catalog.dto.ProfileDto
 import com.example.melody.data.session.AuthSessionManager
 import com.example.melody.data.session.AuthState
 import com.example.melody.data.repository.playback.PlaybackRepository
+import com.example.melody.data.repository.catalog.PlaylistCoverStore
+import android.content.ContentResolver
+import android.net.Uri
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import javax.inject.Provider
@@ -28,6 +34,7 @@ class CatalogViewModel @Inject constructor(
     private val repositoryProvider: Provider<CatalogRepository>,
     private val sessionManager: AuthSessionManager,
     private val playbackRepository: PlaybackRepository,
+    private val playlistCoverStore: PlaylistCoverStore,
 ) : ViewModel() {
     private val _home = MutableStateFlow<UiState<CatalogSnapshot>>(UiState.Empty)
     val home: StateFlow<UiState<CatalogSnapshot>> = _home.asStateFlow()
@@ -43,6 +50,9 @@ class CatalogViewModel @Inject constructor(
 
     private val _playlistContents = MutableStateFlow<UiState<PlaylistContents>>(UiState.Empty)
     val playlistContents: StateFlow<UiState<PlaylistContents>> = _playlistContents.asStateFlow()
+
+    private val _playlistCoverUpdate = MutableStateFlow<UiState<String>>(UiState.Empty)
+    val playlistCoverUpdate: StateFlow<UiState<String>> = _playlistCoverUpdate.asStateFlow()
 
     private var loadedUserId: String? = null
 
@@ -70,6 +80,33 @@ class CatalogViewModel @Inject constructor(
 
     suspend fun publicArtworkUrl(kind: String, catalogId: String): String =
         playbackRepository.publicArtworkUrl(kind, catalogId).url
+
+    fun localPlaylistCover(path: String?): File? = playlistCoverStore.existingLocalFile(path)
+
+    fun setPlaylistCover(playlistId: String, uri: Uri, resolver: ContentResolver) {
+        viewModelScope.launch {
+            _playlistCoverUpdate.value = UiState.Loading
+            try {
+                val path = withContext(Dispatchers.IO) { playlistCoverStore.copySelectedCover(playlistId, uri, resolver) }
+                repositoryProvider.get().updatePlaylistCover(playlistId, path)
+                refreshLibrary()
+                _playlistCoverUpdate.value = UiState.Success(path)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (exception: Exception) {
+                val safeMessage = when ((exception as? retrofit2.HttpException)?.code()) {
+                    401 -> "Sesi tidak berlaku. Login kembali lalu coba lagi."
+                    403 -> "Playlist tidak dapat diperbarui oleh akun ini."
+                    409 -> "Data playlist berubah. Muat ulang lalu coba lagi."
+                    else -> exception.message?.takeIf { exception is IllegalArgumentException }
+                        ?: "Cover belum dapat disimpan. File lokal tetap dipertahankan agar tidak menghapus data yang mungkin diperlukan."
+                }
+                _playlistCoverUpdate.value = UiState.Error(safeMessage, exception)
+            }
+        }
+    }
+
+    fun clearPlaylistCoverUpdate() { _playlistCoverUpdate.value = UiState.Empty }
 
     fun refreshLibrary() = loadInto(_library) { repositoryProvider.get().loadLibrary() }
 

@@ -8,10 +8,12 @@ import com.example.melody.data.remote.catalog.dto.SongDto
 import com.example.melody.data.remote.catalog.dto.UpsertFavoriteDto
 import com.example.melody.data.remote.catalog.dto.UpsertPlaylistDto
 import com.example.melody.data.remote.catalog.dto.UpsertPlaylistSongDto
+import com.example.melody.data.remote.catalog.dto.UpdatePlaylistCoverDto
 import com.example.melody.data.session.AuthSessionManager
 import com.example.melody.feature.auth.DisplayNameValidator
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import retrofit2.HttpException
 
 class SupabaseCatalogRepository @Inject constructor(
     private val api: SupabaseCatalogApi,
@@ -86,6 +88,15 @@ class SupabaseCatalogRepository @Inject constructor(
         }
     }
 
+    override suspend fun updatePlaylistCover(playlistId: String, localPath: String): PlaylistDto =
+        withAuthorization { authorization ->
+            api.updatePlaylistCover(
+                authorization = authorization,
+                idFilter = eqFilter(playlistId),
+                body = UpdatePlaylistCoverDto(localPath),
+            ).singleOrNull() ?: throw CatalogOperationException("Cover playlist tidak dapat disimpan.")
+        }
+
     override suspend fun deletePlaylist(playlistId: String) = withAuthorization { authorization ->
         api.deletePlaylist(authorization, idFilter = eqFilter(playlistId))
     }
@@ -134,6 +145,11 @@ class SupabaseCatalogRepository @Inject constructor(
             block("Bearer $accessToken")
         } catch (cancellation: CancellationException) {
             throw cancellation
+        } catch (error: HttpException) {
+            if (error.code() != 401) throw error
+            val refreshedToken = sessionManager.refreshAccessToken()
+                ?: throw CatalogAuthenticationRequiredException()
+            block("Bearer $refreshedToken")
         }
     }
 

@@ -80,6 +80,30 @@ class SupabaseCatalogApiTest {
         assertEquals("user", profile.role)
     }
 
+    @Test
+    fun playlistCoverUpdatePersistsOnlyLocalCoverPathWithOwnerToken() {
+        server.enqueue(MockResponse().setBody("""[{"id":"playlist-1","user_id":"user-1","name":"Favorites","cover_path":"/data/user/0/app/files/playlist-covers/playlist-1/cover.png"}]"""))
+        val playlist = kotlinx.coroutines.runBlocking {
+            api.updatePlaylistCover(
+                authorization = "Bearer owner-token",
+                idFilter = "eq.playlist-1",
+                body = com.example.melody.data.remote.catalog.dto.UpdatePlaylistCoverDto(
+                    "/data/user/0/app/files/playlist-covers/playlist-1/cover.png",
+                ),
+            ).single()
+        }
+        val request = server.takeRequest()
+        assertEquals("PATCH", request.method)
+        assertEquals("Bearer owner-token", request.getHeader("Authorization"))
+        assertEquals("eq.playlist-1", request.requestUrl?.queryParameter("id"))
+        assertEquals("return=representation", request.getHeader("Prefer"))
+        assertEquals(
+            """{"cover_path":"/data/user/0/app/files/playlist-covers/playlist-1/cover.png"}""",
+            request.body.readUtf8(),
+        )
+        assertEquals("/data/user/0/app/files/playlist-covers/playlist-1/cover.png", playlist.coverPath)
+    }
+
     private companion object {
         val TEST_JSON = Json { ignoreUnknownKeys = true }
     }

@@ -88,6 +88,9 @@ data class UpsertPlaylistDto(
 )
 
 @Serializable
+data class UpdatePlaylistCoverDto(@SerialName("cover_path") val coverPath: String)
+
+@Serializable
 data class UpsertFavoriteDto(
     @SerialName("user_id") val userId: String,
     @SerialName("song_id") val songId: String,

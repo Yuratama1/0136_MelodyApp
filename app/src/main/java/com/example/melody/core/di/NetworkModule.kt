@@ -6,6 +6,7 @@ import com.example.melody.core.config.KtorConfig
 import com.example.melody.data.remote.auth.SupabaseAuthApi
 import com.example.melody.data.remote.catalog.SupabaseCatalogApi
 import com.example.melody.data.remote.playback.PlaybackApi
+import com.example.melody.data.remote.storage.CatalogFileApi
 import com.example.melody.data.repository.playback.KtorPlaybackRepository
 import com.example.melody.data.repository.playback.PlaybackRepository
 import dagger.Module
@@ -88,8 +89,12 @@ object NetworkModule {
     @Singleton
     fun providePlaybackApi(@Named("ktorRetrofit") retrofit: Retrofit): PlaybackApi =
         retrofit.create(PlaybackApi::class.java)
-}
 
+    @Provides
+    @Singleton
+    fun provideCatalogFileApi(@Named("ktorRetrofit") retrofit: Retrofit): CatalogFileApi =
+        retrofit.create(CatalogFileApi::class.java)
+}
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class PlaybackRepositoryModule {

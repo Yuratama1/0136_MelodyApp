@@ -1,5 +1,9 @@
 package com.example.melody.feature.library
 
+import android.content.ContentResolver
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,11 +19,14 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -34,6 +41,8 @@ import com.example.melody.feature.catalog.LoadingMessage
 import com.example.melody.feature.catalog.ScreenHeading
 import com.example.melody.feature.catalog.SongRow
 import com.example.melody.feature.player.PlaybackViewModel
+import coil.compose.AsyncImage
+import java.io.File
 
 @Composable
 fun LibraryScreen(viewModel: CatalogViewModel, playbackViewModel: PlaybackViewModel) {
@@ -42,7 +51,20 @@ fun LibraryScreen(viewModel: CatalogViewModel, playbackViewModel: PlaybackViewMo
     var showCreate by rememberSaveable { mutableStateOf(false) }
     var playlistName by rememberSaveable { mutableStateOf("") }
     var songToAdd by rememberSaveable { mutableStateOf<SongDto?>(null) }
+    var pendingCoverPlaylistId by rememberSaveable { mutableStateOf<String?>(null) }
     val library = (state as? UiState.Success)?.data
+    val context = LocalContext.current
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        val playlistId = pendingCoverPlaylistId
+        pendingCoverPlaylistId = null
+        when (val result = playlistCoverPickerResult(uri)) {
+            PlaylistCoverPickerResult.Cancelled -> Unit
+            is PlaylistCoverPickerResult.Selected -> if (playlistId != null) {
+                viewModel.setPlaylistCover(playlistId, result.uri, context.contentResolver)
+            }
+        }
+    }
+    val coverUpdate by viewModel.playlistCoverUpdate.collectAsStateWithLifecycle()
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -52,6 +74,15 @@ fun LibraryScreen(viewModel: CatalogViewModel, playbackViewModel: PlaybackViewMo
         item {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 ScreenHeading("Koleksi kamu", "Playlist dan lagu favoritmu, tersimpan di akunmu.")
+                when (val update = coverUpdate) {
+                    UiState.Loading -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CircularProgressIndicator()
+                        Text("Menyimpan cover playlist…")
+                    }
+                    is UiState.Error -> Text(update.message, color = androidx.compose.material3.MaterialTheme.colorScheme.error)
+                    is UiState.Success -> Text("Cover playlist tersimpan di perangkat ini.")
+                    UiState.Empty -> Unit
+                }
                 Button(onClick = { showCreate = true }, modifier = Modifier.fillMaxWidth()) {
                     Text("Buat playlist")
                 }
@@ -71,6 +102,12 @@ fun LibraryScreen(viewModel: CatalogViewModel, playbackViewModel: PlaybackViewMo
                             playlist = playlist,
                             onOpen = { viewModel.openPlaylist(playlist) },
                             onDelete = { viewModel.deletePlaylist(playlist.id) },
+                            onChooseCover = {
+                                viewModel.clearPlaylistCoverUpdate()
+                                pendingCoverPlaylistId = playlist.id
+                                picker.launch("image/*")
+                            },
+                            coverFile = viewModel.localPlaylistCover(playlist.coverPath),
                         )
                     }
                 }
@@ -159,19 +196,38 @@ fun LibraryScreen(viewModel: CatalogViewModel, playbackViewModel: PlaybackViewMo
 }
 
 @Composable
-private fun PlaylistRow(playlist: PlaylistDto, onOpen: () -> Unit, onDelete: () -> Unit) {
+private fun PlaylistRow(
+    playlist: PlaylistDto,
+    onOpen: () -> Unit,
+    onDelete: () -> Unit,
+    onChooseCover: () -> Unit,
+    coverFile: File?,
+) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Column(Modifier.weight(1f)) {
+            coverFile?.let { AsyncImage(model = it, contentDescription = "Sampul ${playlist.name}") }
+            if (playlist.coverPath != null && coverFile == null) {
+                Text("Sampul lokal tidak ditemukan di perangkat ini.", style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+            }
             Text(playlist.name, style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
             playlist.description?.takeIf(String::isNotBlank)?.let { Text(it) }
         }
+        TextButton(onClick = onChooseCover) { Text("Sampul") }
         TextButton(onClick = onOpen) { Text("Buka") }
         TextButton(onClick = onDelete) { Text("Hapus") }
     }
 }
+
+internal sealed interface PlaylistCoverPickerResult<out T> {
+    data object Cancelled : PlaylistCoverPickerResult<Nothing>
+    data class Selected<T>(val uri: T) : PlaylistCoverPickerResult<T>
+}
+
+internal fun <T : Any> playlistCoverPickerResult(uri: T?): PlaylistCoverPickerResult<T> =
+    if (uri == null) PlaylistCoverPickerResult.Cancelled else PlaylistCoverPickerResult.Selected(uri)
 
 @Composable
 private fun PlaylistDialog(contents: PlaylistContents, viewModel: CatalogViewModel, playbackViewModel: PlaybackViewModel) {
