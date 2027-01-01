@@ -27,6 +27,16 @@ class PlaybackViewModel @Inject constructor(
     }
 
     fun play(song: SongDto) = manager.play(song)
+    fun playQueue(songs: List<SongDto>, selectedIndex: Int = 0) = manager.playQueue(songs, selectedIndex)
+    fun addToQueue(song: SongDto) = manager.addToQueue(song)
+    fun next() = manager.next()
+    fun previous() = manager.previous()
+    fun selectQueue(index: Int) = manager.selectQueue(index)
+    fun removeUpcoming(index: Int) = manager.removeUpcoming(index)
+    fun clearUpcoming() = manager.clearUpcoming()
+    fun toggleShuffle() = manager.toggleShuffle()
+    fun cycleRepeat() = manager.cycleRepeat()
+    fun seekTo(positionMs: Long) = manager.seekTo(positionMs)
     fun toggle() = manager.toggle()
     fun stop() = manager.stop()
     fun retryHistory() = manager.retryHistory()

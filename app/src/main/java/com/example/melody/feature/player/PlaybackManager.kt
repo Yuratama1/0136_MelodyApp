@@ -33,6 +33,10 @@ data class PlaybackUiState(
     val message: String? = null,
     val historyMessage: String? = null,
     val historyRetryAvailable: Boolean = false,
+    val queue: List<SongDto> = emptyList(),
+    val currentQueueIndex: Int = -1,
+    val shuffleEnabled: Boolean = false,
+    val repeatMode: RepeatMode = RepeatMode.OFF,
 )
 
 @Singleton
@@ -52,6 +56,10 @@ class PlaybackManager @Inject constructor(
     private var renewalGate = SignedUrlRenewalGate()
     private var monitor: Job? = null
     private var recordJob: Job? = null
+    private var trackLoadJob: Job? = null
+    private var urlRenewalJob: Job? = null
+    private var queue = PlaybackQueue()
+    private val failedQueueEntries = mutableSetOf<Int>()
 
     init {
         player.addListener(object : Player.Listener {
@@ -65,6 +73,9 @@ class PlaybackManager @Inject constructor(
                     isBuffering = playbackState == Player.STATE_BUFFERING,
                     durationMs = player.duration.takeIf { it > 0 } ?: song?.duration?.toLong() ?: 0L,
                 )
+                if (playbackState == Player.STATE_ENDED && queue.repeatMode != RepeatMode.ONE) {
+                    advanceAfterEnd()
+                }
             }
 
             override fun onPositionDiscontinuity(
@@ -76,11 +87,8 @@ class PlaybackManager @Inject constructor(
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                if (renewingUrl || song == null || !renewalGate.beginRenewal()) {
-                    _state.value = _state.value.copy(message = "Audio tidak dapat diputar. Coba putar ulang.")
-                } else {
-                    renewExpiredUrl()
-                }
+                if (song == null || renewingUrl) return
+                if (renewalGate.beginRenewal()) renewExpiredUrl() else skipAfterFailure()
             }
         })
         monitor = scope.launch {
@@ -113,30 +121,168 @@ class PlaybackManager @Inject constructor(
         }
     }
 
-    fun play(song: SongDto) {
-        scope.launch {
-            this@PlaybackManager.song = song
-            sessionId = UUID.randomUUID().toString()
-            tracker = PlaybackThresholdTracker(song.duration.toLong())
-            recorded = false
-            renewalGate = SignedUrlRenewalGate()
-            renewingUrl = false
-            recordJob?.cancel()
-            _state.value = PlaybackUiState(song = song, isBuffering = true, durationMs = song.duration.toLong())
-            try {
-                val response = repository.audioUrl(song.id)
-                if (response.expiresIn != 1800 || !response.url.startsWith("https://")) {
-                    error("Backend mengembalikan signed URL yang tidak valid.")
-                }
-                player.setMediaItem(MediaItem.fromUri(response.url))
-                player.prepare()
-                player.playWhenReady = true
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: Exception) {
-                _state.value = _state.value.copy(isBuffering = false, message = "Audio belum tersedia. Periksa koneksi lalu coba lagi.")
-            }
+    fun play(song: SongDto) = playQueue(listOf(song))
+
+    fun playQueue(snapshot: List<SongDto>, selectedIndex: Int = 0) {
+        if (snapshot.isEmpty()) return
+        trackLoadJob?.cancel()
+        urlRenewalJob?.cancel()
+        trackLoadJob = scope.launch {
+            queue = PlaybackQueue().start(snapshot, selectedIndex)
+            failedQueueEntries.clear()
+            player.repeatMode = Player.REPEAT_MODE_OFF
+            publishQueue()
+            startCurrentTrack()
         }
+    }
+
+    fun addToQueue(song: SongDto) {
+        if (queue.current == null) {
+            play(song)
+            return
+        }
+        queue = queue.add(song)
+        publishQueue()
+    }
+
+    fun next() {
+        val nextQueue = queue.next() ?: return
+        failedQueueEntries.clear()
+        queue = nextQueue
+        publishQueue()
+        requestCurrentTrack()
+    }
+
+    fun previous() {
+        val previousQueue = queue.previous(player.currentPosition) ?: return
+        if (previousQueue.currentIndex == queue.currentIndex) {
+            player.seekTo(0)
+            _state.value = _state.value.copy(positionMs = 0)
+            return
+        }
+        queue = previousQueue
+        failedQueueEntries.clear()
+        publishQueue()
+        requestCurrentTrack()
+    }
+
+    fun selectQueue(index: Int) {
+        val selected = queue.select(index) ?: return
+        failedQueueEntries.clear()
+        queue = selected
+        publishQueue()
+        requestCurrentTrack()
+    }
+
+    fun removeUpcoming(index: Int) {
+        queue = queue.removeUpcoming(index) ?: return
+        publishQueue()
+    }
+
+    fun clearUpcoming() {
+        queue = queue.clearUpcoming()
+        publishQueue()
+    }
+
+    fun toggleShuffle() {
+        queue = queue.withShuffle(!queue.shuffleEnabled)
+        publishQueue()
+    }
+
+    fun cycleRepeat() {
+        val next = when (queue.repeatMode) {
+            RepeatMode.OFF -> RepeatMode.ONE
+            RepeatMode.ONE -> RepeatMode.ALL
+            RepeatMode.ALL -> RepeatMode.OFF
+        }
+        queue = queue.withRepeat(next)
+        player.repeatMode = if (next == RepeatMode.ONE) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+        publishQueue()
+    }
+
+    fun seekTo(positionMs: Long) {
+        player.seekTo(positionMs.coerceAtLeast(0L))
+    }
+
+    private suspend fun startCurrentTrack() {
+        val current = queue.current ?: return
+        // Stop the previous media item before awaiting a fresh signed URL. Otherwise the
+        // monitor can attribute the previous song's position to the new session.
+        player.pause()
+        player.stop()
+        song = current
+        sessionId = UUID.randomUUID().toString()
+        tracker = PlaybackThresholdTracker(current.duration.toLong())
+        recorded = false
+        renewalGate = SignedUrlRenewalGate()
+        renewingUrl = false
+        recordJob?.cancel()
+        _state.value = _state.value.copy(
+            song = current,
+            isPlaying = false,
+            isBuffering = true,
+            positionMs = 0,
+            durationMs = current.duration.toLong(),
+            message = null,
+            historyMessage = null,
+            historyRetryAvailable = false,
+        )
+        try {
+            val response = repository.audioUrl(current.id)
+            require(response.expiresIn == 1800 && response.url.startsWith("https://")) {
+                "Backend mengembalikan signed URL yang tidak valid."
+            }
+            player.setMediaItem(MediaItem.fromUri(response.url))
+            player.prepare()
+            player.playWhenReady = true
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            skipAfterFailure()
+        }
+    }
+
+    private fun publishQueue() {
+        _state.value = _state.value.copy(
+            queue = queue.songs,
+            currentQueueIndex = queue.currentIndex,
+            shuffleEnabled = queue.shuffleEnabled,
+            repeatMode = queue.repeatMode,
+        )
+    }
+
+    private fun requestCurrentTrack() {
+        trackLoadJob?.cancel()
+        urlRenewalJob?.cancel()
+        renewingUrl = false
+        trackLoadJob = scope.launch { startCurrentTrack() }
+    }
+
+    private fun advanceAfterEnd() {
+        val nextQueue = queue.next()
+        if (nextQueue == null) {
+            _state.value = _state.value.copy(isPlaying = false, isBuffering = false)
+            return
+        }
+        queue = nextQueue
+        publishQueue()
+        requestCurrentTrack()
+    }
+
+    private fun skipAfterFailure() {
+        failedQueueEntries += queue.currentIndex
+        if (failedQueueEntries.size >= queue.songs.size.coerceAtLeast(1)) {
+            _state.value = _state.value.copy(isPlaying = false, isBuffering = false, message = "Audio tidak dapat diputar.")
+            return
+        }
+        val nextQueue = queue.next()
+        if (nextQueue == null) {
+            _state.value = _state.value.copy(isPlaying = false, isBuffering = false, message = "Audio tidak dapat diputar.")
+            return
+        }
+        queue = nextQueue
+        publishQueue()
+        requestCurrentTrack()
     }
 
     fun toggle() {
@@ -180,8 +326,11 @@ class PlaybackManager @Inject constructor(
         sessionId = null
         tracker = null
         recorded = false
+        queue = PlaybackQueue()
         renewalGate = SignedUrlRenewalGate()
         recordJob?.cancel()
+        trackLoadJob?.cancel()
+        urlRenewalJob?.cancel()
         _state.value = PlaybackUiState()
     }
 
@@ -195,7 +344,8 @@ class PlaybackManager @Inject constructor(
         val currentSong = song ?: return
         renewingUrl = true
         val resumeAt = player.currentPosition.coerceAtLeast(0L)
-        scope.launch {
+        urlRenewalJob?.cancel()
+        urlRenewalJob = scope.launch {
             try {
                 val response = repository.audioUrl(currentSong.id)
                 require(response.expiresIn == 1800 && response.url.startsWith("https://"))
@@ -206,7 +356,7 @@ class PlaybackManager @Inject constructor(
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (_: Exception) {
-                _state.value = _state.value.copy(isBuffering = false, message = "Tautan audio kedaluwarsa dan belum dapat diperbarui.")
+                skipAfterFailure()
             } finally {
                 renewingUrl = false
             }
