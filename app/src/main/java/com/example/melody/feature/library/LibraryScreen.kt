@@ -45,7 +45,11 @@ import coil.compose.AsyncImage
 import java.io.File
 
 @Composable
-fun LibraryScreen(viewModel: CatalogViewModel, playbackViewModel: PlaybackViewModel) {
+fun LibraryScreen(
+    viewModel: CatalogViewModel,
+    playbackViewModel: PlaybackViewModel,
+    onOpenDetail: (String, String) -> Unit = { _, _ -> },
+) {
     val state by viewModel.library.collectAsStateWithLifecycle()
     val playlistState by viewModel.playlistContents.collectAsStateWithLifecycle()
     var showCreate by rememberSaveable { mutableStateOf(false) }
@@ -118,10 +122,12 @@ fun LibraryScreen(viewModel: CatalogViewModel, playbackViewModel: PlaybackViewMo
                     items(current.data.favoriteSongs, key = { "favorite-${it.id}" }) { song ->
                         SongRow(song, onPlay = { playbackViewModel.play(song) }) {
                             TextButton(onClick = { viewModel.setFavorite(song.id, false) }) { Text("Hapus") }
+                            TextButton(onClick = { playbackViewModel.addToQueue(song) }) { Text("Queue +") }
                             TextButton(
                                 onClick = { songToAdd = song },
                                 enabled = current.data.playlists.isNotEmpty(),
                             ) { Text("Ke playlist") }
+                            TextButton(onClick = { onOpenDetail("song", song.id) }) { Text("Detail") }
                         }
                     }
                 }
@@ -191,7 +197,7 @@ fun LibraryScreen(viewModel: CatalogViewModel, playbackViewModel: PlaybackViewMo
             text = { Text(selected.message) },
             confirmButton = { TextButton(onClick = viewModel::closePlaylist) { Text("Tutup") } },
         )
-        is UiState.Success -> PlaylistDialog(selected.data, viewModel, playbackViewModel)
+        is UiState.Success -> PlaylistDialog(selected.data, viewModel, playbackViewModel, onOpenDetail)
     }
 }
 
@@ -230,7 +236,12 @@ internal fun <T : Any> playlistCoverPickerResult(uri: T?): PlaylistCoverPickerRe
     if (uri == null) PlaylistCoverPickerResult.Cancelled else PlaylistCoverPickerResult.Selected(uri)
 
 @Composable
-private fun PlaylistDialog(contents: PlaylistContents, viewModel: CatalogViewModel, playbackViewModel: PlaybackViewModel) {
+private fun PlaylistDialog(
+    contents: PlaylistContents,
+    viewModel: CatalogViewModel,
+    playbackViewModel: PlaybackViewModel,
+    onOpenDetail: (String, String) -> Unit,
+) {
     AlertDialog(
         onDismissRequest = viewModel::closePlaylist,
         title = { Text(contents.playlist.name) },
@@ -239,10 +250,15 @@ private fun PlaylistDialog(contents: PlaylistContents, viewModel: CatalogViewMod
                 Text("Playlist ini belum memiliki lagu.")
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { playbackViewModel.playQueue(contents.songs) }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Putar playlist")
+                    }
                     contents.songs.forEach { song ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(song.title, modifier = Modifier.weight(1f))
                             TextButton(onClick = { playbackViewModel.play(song) }) { Text("Putar") }
+                            TextButton(onClick = { playbackViewModel.addToQueue(song) }) { Text("Queue +") }
+                            TextButton(onClick = { onOpenDetail("song", song.id) }) { Text("Detail") }
                             TextButton(onClick = { viewModel.removeSongFromPlaylist(contents.playlist.id, song.id) }) { Text("Hapus") }
                         }
                     }

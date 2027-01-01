@@ -8,7 +8,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -34,30 +37,40 @@ import com.example.melody.feature.player.PlaybackViewModel
 import com.example.melody.feature.catalog.CatalogArtwork
 
 @Composable
-fun SearchScreen(viewModel: CatalogViewModel, playbackViewModel: PlaybackViewModel) {
+fun SearchScreen(
+    viewModel: CatalogViewModel,
+    playbackViewModel: PlaybackViewModel,
+    onOpenDetail: (String, String) -> Unit = { _, _ -> },
+) {
     val state by viewModel.search.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     val keyboard = LocalSoftwareKeyboardController.current
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, top = 28.dp, end = 20.dp, bottom = 24.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 20.dp, end = 16.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                ScreenHeading("Cari musik", "Temukan lagu, artis, atau album dalam katalog.")
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Kata kunci") },
-                    singleLine = true,
-                )
-                Button(
-                    onClick = { keyboard?.hide(); viewModel.search(query) },
-                    enabled = query.isNotBlank(),
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text("Cari di katalog") }
+            Card(
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+            ) {
+                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ScreenHeading("Cari musik", "Temukan lagu, artis, atau album dalam katalog.")
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Kata kunci") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                    )
+                    Button(
+                        onClick = { keyboard?.hide(); viewModel.search(query) },
+                        enabled = query.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Cari di katalog") }
+                }
             }
         }
         when (val current = state) {
@@ -66,7 +79,7 @@ fun SearchScreen(viewModel: CatalogViewModel, playbackViewModel: PlaybackViewMod
                 EmptyMessage("Belum ada hasil", "Coba kata kunci lain atau periksa kembali ejaannya.")
             }
             is UiState.Error -> item { ErrorMessage(current.message) { viewModel.search(query) } }
-            is UiState.Success -> searchContent(current.data, viewModel, playbackViewModel)
+            is UiState.Success -> searchContent(current.data, viewModel, playbackViewModel, onOpenDetail)
         }
     }
 }
@@ -75,6 +88,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.searchContent(
     results: CatalogSearchResults,
     viewModel: CatalogViewModel,
     playbackViewModel: PlaybackViewModel,
+    onOpenDetail: (String, String) -> Unit,
 ) {
     if (results.songs.isEmpty() && results.artists.isEmpty() && results.albums.isEmpty()) {
         item { EmptyMessage("Belum ada hasil", "Coba kata kunci lain atau periksa kembali ejaannya.") }
@@ -85,6 +99,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.searchContent(
         items(results.songs, key = { "song-${it.id}" }) { song ->
             SongRow(song, onPlay = { playbackViewModel.play(song) }) {
                 TextButton(onClick = { viewModel.setFavorite(song.id, true) }) { Text("♡") }
+                TextButton(onClick = { playbackViewModel.addToQueue(song) }) { Text("Queue +") }
+                TextButton(onClick = { onOpenDetail("song", song.id) }) { Text("Detail") }
             }
         }
     }
@@ -96,7 +112,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.searchContent(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 CatalogArtwork("artist", artist.id, viewModel, "Gambar ${artist.name}")
-                Text(artist.name, modifier = Modifier.padding(top = 10.dp), style = MaterialTheme.typography.titleMedium)
+                TextButton(onClick = { onOpenDetail("artist", artist.id) }) {
+                    Text(artist.name, modifier = Modifier.padding(top = 10.dp), style = MaterialTheme.typography.titleMedium)
+                }
             }
         }
     }
@@ -108,7 +126,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.searchContent(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 CatalogArtwork("artwork", album.id, viewModel, "Sampul ${album.title}")
-                Text(album.title, modifier = Modifier.padding(top = 10.dp), style = MaterialTheme.typography.titleMedium)
+                TextButton(onClick = { onOpenDetail("album", album.id) }) {
+                    Text(album.title, modifier = Modifier.padding(top = 10.dp), style = MaterialTheme.typography.titleMedium)
+                }
             }
         }
     }
