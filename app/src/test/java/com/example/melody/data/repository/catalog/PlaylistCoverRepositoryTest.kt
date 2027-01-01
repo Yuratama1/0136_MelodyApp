@@ -45,6 +45,49 @@ class PlaylistCoverRepositoryTest {
         }
     }
 
+    @Test fun adminMetadataUsesPostgrestWithUserSession() = runBlocking {
+        MockWebServer().use { server ->
+            val api = Retrofit.Builder()
+                .baseUrl(server.url("/"))
+                .addConverterFactory(Json.asConverterFactory("application/json".toMediaType()))
+                .build().create(SupabaseCatalogApi::class.java)
+            val repository = SupabaseCatalogRepository(
+                api, CoverSessions(), SupabaseConfig("https://project.supabase.co", "sb_publishable_fixture")
+            )
+            val records = mapOf(
+                "genres" to """[{"id":"g","name":"Pop"}]""",
+                "artists" to """[{"id":"a","name":"Artist"}]""",
+                "albums" to """[{"id":"b","title":"Album","artist_id":"a"}]""",
+                "songs" to """[{"id":"s","title":"Song","artist_id":"a","duration":100,"audio_path":"s/music.mp3"}]"""
+            )
+            suspend fun verify(table: String, method: String, action: suspend () -> Unit) {
+                server.enqueue(MockResponse().setBody(records.getValue(table)))
+                action()
+                val request = server.takeRequest()
+                assertEquals(method, request.method)
+                assertEquals("/rest/v1/$table", request.requestUrl?.encodedPath)
+                assertEquals("Bearer stale-token", request.getHeader("Authorization"))
+                assertEquals("return=representation", request.getHeader("Prefer"))
+                val body = request.body.readUtf8()
+                check("_path" !in body && "\"id\"" !in body)
+                if (method == "POST") assertEquals(null, request.requestUrl?.query)
+                else check(request.requestUrl?.queryParameter("id")?.startsWith("eq.") == true)
+            }
+            for (id in listOf(null, "existing")) {
+                val method = if (id == null) "POST" else "PATCH"
+                verify("genres", method) { repository.saveGenre(id?.let { "g" }, "Pop", null) }
+                verify("artists", method) { repository.saveArtist(id?.let { "a" }, "Artist", null, null) }
+                verify("albums", method) { repository.saveAlbum(id?.let { "b" }, "Album", "a", null, null) }
+            }
+            verify("songs", "PATCH") {
+                repository.saveSong("s", "Song", "a", null, null, 100, "s/music.mp3", null)
+            }
+            for (table in records.keys) {
+                verify(table, "DELETE") { repository.deleteCatalog(table.dropLast(1), "existing") }
+            }
+        }
+    }
+
     private class CoverSessions : AuthSessionManager {
         override val authState = MutableStateFlow<AuthState>(AuthState.Unauthenticated)
         var refreshCount = 0

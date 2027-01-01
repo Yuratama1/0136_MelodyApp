@@ -102,3 +102,12 @@ data class UpsertPlaylistSongDto(
     @SerialName("song_id") val songId: String,
     val position: Int,
 )
+
+@Serializable data class UpsertGenreDto(val name: String, val description: String?)
+@Serializable data class UpsertArtistDto(val name: String, val bio: String?)
+@Serializable data class UpsertAlbumDto(val title: String, @SerialName("artist_id") val artistId: String, @SerialName("release_year") val releaseYear: Int?)
+@Serializable data class UpsertSongDto(
+    val title: String, @SerialName("artist_id") val artistId: String,
+    @SerialName("album_id") val albumId: String?, @SerialName("genre_id") val genreId: String?,
+    val duration: Int, @SerialName("external_id") val externalId: String?,
+)

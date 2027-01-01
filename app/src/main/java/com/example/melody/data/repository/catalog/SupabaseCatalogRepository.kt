@@ -9,6 +9,10 @@ import com.example.melody.data.remote.catalog.dto.UpsertFavoriteDto
 import com.example.melody.data.remote.catalog.dto.UpsertPlaylistDto
 import com.example.melody.data.remote.catalog.dto.UpsertPlaylistSongDto
 import com.example.melody.data.remote.catalog.dto.UpdatePlaylistCoverDto
+import com.example.melody.data.remote.catalog.dto.UpsertGenreDto
+import com.example.melody.data.remote.catalog.dto.UpsertArtistDto
+import com.example.melody.data.remote.catalog.dto.UpsertAlbumDto
+import com.example.melody.data.remote.catalog.dto.UpsertSongDto
 import com.example.melody.data.session.AuthSessionManager
 import com.example.melody.feature.auth.DisplayNameValidator
 import javax.inject.Inject
@@ -20,12 +24,21 @@ class SupabaseCatalogRepository @Inject constructor(
     private val sessionManager: AuthSessionManager,
     private val config: SupabaseConfig,
 ) : CatalogRepository {
+    private suspend fun <T> pages(fetch: suspend (Int) -> List<T>): List<T> {
+        val rows = mutableListOf<T>()
+        do {
+            val page = fetch(rows.size)
+            rows.addAll(page)
+        } while (page.size == SupabaseCatalogApi.DEFAULT_PAGE_SIZE)
+        return rows
+    }
+
     override suspend fun loadCatalog(): CatalogSnapshot = withAuthorization { authorization ->
         CatalogSnapshot(
-            songs = api.songs(authorization),
-            artists = api.artists(authorization),
-            albums = api.albums(authorization),
-            genres = api.genres(authorization),
+            songs = pages { api.songs(authorization, order = "id.asc", offset = it) },
+            artists = pages { api.artists(authorization, order = "id.asc", offset = it) },
+            albums = pages { api.albums(authorization, order = "id.asc", offset = it) },
+            genres = pages { api.genres(authorization, order = "id.asc", offset = it) },
         )
     }
 
@@ -39,6 +52,41 @@ class SupabaseCatalogRepository @Inject constructor(
                 artists = api.artists(authorization, nameFilter = filter),
                 albums = api.albums(authorization, titleFilter = filter),
             )
+        }
+    }
+
+    override suspend fun loadDetail(kind: String, id: String): CatalogDetail = withAuthorization { authorization ->
+        require(id.isNotBlank()) { "ID katalog tidak valid." }
+        when (kind.lowercase()) {
+            "song" -> {
+                val song = api.songs(authorization, idFilter = eqFilter(id)).singleOrNull()
+                    ?: throw CatalogOperationException("Lagu tidak ditemukan.")
+                val artist = api.artists(authorization, idFilter = eqFilter(song.artistId)).singleOrNull()
+                val album = song.albumId?.let { api.albums(authorization, idFilter = eqFilter(it)).singleOrNull() }
+                val genre = song.genreId?.let { api.genres(authorization, idFilter = eqFilter(it)).singleOrNull() }
+                CatalogDetail.Song(song, artist, album, genre)
+            }
+            "artist" -> {
+                val artist = api.artists(authorization, idFilter = eqFilter(id)).singleOrNull()
+                    ?: throw CatalogOperationException("Artis tidak ditemukan.")
+                val albums = api.albums(authorization, artistIdFilter = eqFilter(id))
+                val songs = api.songs(authorization, artistIdFilter = eqFilter(id))
+                CatalogDetail.Artist(artist, albums, songs)
+            }
+            "album" -> {
+                val album = api.albums(authorization, idFilter = eqFilter(id)).singleOrNull()
+                    ?: throw CatalogOperationException("Album tidak ditemukan.")
+                val artist = api.artists(authorization, idFilter = eqFilter(album.artistId)).singleOrNull()
+                val songs = api.songs(authorization, albumIdFilter = eqFilter(id))
+                CatalogDetail.Album(album, artist, songs)
+            }
+            "genre" -> {
+                val genre = api.genres(authorization, idFilter = eqFilter(id)).singleOrNull()
+                    ?: throw CatalogOperationException("Genre tidak ditemukan.")
+                val songs = api.songs(authorization, genreIdFilter = eqFilter(id))
+                CatalogDetail.Genre(genre, songs)
+            }
+            else -> throw IllegalArgumentException("Jenis detail katalog tidak valid.")
         }
     }
 
@@ -136,6 +184,54 @@ class SupabaseCatalogRepository @Inject constructor(
                 api.removeFavorite(authorization, songIdFilter = eqFilter(songId))
             }
         }
+
+    override suspend fun saveGenre(id: String?, name: String, description: String?): Unit = withAuthorization { auth ->
+        require(name.isNotBlank()); val body = UpsertGenreDto(name.trim(), description?.trim()?.ifBlank { null })
+        val rows = if (id == null) {
+            api.createGenre(auth, body)
+        } else {
+            api.updateGenre(auth, idFilter = eqFilter(id), body = body)
+        }
+        val saved = rows.single().id
+        check(saved.isNotBlank() && (id == null || saved == id))
+    }
+    override suspend fun saveArtist(id: String?, name: String, bio: String?, imagePath: String?): Unit = withAuthorization { auth ->
+        require(name.isNotBlank()); val body = UpsertArtistDto(name.trim(), bio?.trim()?.ifBlank { null })
+        val rows = if (id == null) {
+            api.createArtist(auth, body)
+        } else {
+            api.updateArtist(auth, idFilter = eqFilter(id), body = body)
+        }
+        val saved = rows.single().id
+        check(saved.isNotBlank() && (id == null || saved == id))
+    }
+    override suspend fun saveAlbum(id: String?, title: String, artistId: String, year: Int?, coverPath: String?): Unit = withAuthorization { auth ->
+        require(title.isNotBlank() && artistId.isNotBlank()); val body = UpsertAlbumDto(title.trim(), artistId, year)
+        val rows = if (id == null) {
+            api.createAlbum(auth, body)
+        } else {
+            api.updateAlbum(auth, idFilter = eqFilter(id), body = body)
+        }
+        val saved = rows.single().id
+        check(saved.isNotBlank() && (id == null || saved == id))
+    }
+    override suspend fun saveSong(id: String?, title: String, artistId: String, albumId: String?, genreId: String?, duration: Int, audioPath: String, externalId: String?): Unit = withAuthorization { auth ->
+        require(title.isNotBlank() && artistId.isNotBlank() && duration > 0 && audioPath.isNotBlank())
+        val normalizedExternalId = externalId?.trim()?.ifBlank { null }
+        if (normalizedExternalId != null) {
+            val duplicate = api.songs(auth, limit = 2, externalIdFilter = eqFilter(normalizedExternalId))
+                .any { it.id != id }
+            require(!duplicate) { "External ID sudah digunakan oleh lagu lain." }
+        }
+        val body = UpsertSongDto(title.trim(), artistId, albumId?.ifBlank { null }, genreId?.ifBlank { null }, duration, normalizedExternalId)
+        requireNotNull(id)
+        check(api.updateSong(auth, idFilter = eqFilter(id), body = body).singleOrNull()?.id == id)
+    }
+    override suspend fun deleteCatalog(kind: String, id: String) = withAuthorization { auth ->
+        require(id.isNotBlank())
+        val rows = when (kind) { "genre" -> api.deleteGenre(auth, eqFilter(id)); "artist" -> api.deleteArtist(auth, eqFilter(id)); "album" -> api.deleteAlbum(auth, eqFilter(id)); "song" -> api.deleteSong(auth, eqFilter(id)); else -> error("Jenis katalog tidak valid.") }
+        check(rows.size == 1)
+    }
 
     private suspend fun <T> withAuthorization(block: suspend (String) -> T): T {
         if (!config.isConfigured) throw CatalogUnavailableException()
