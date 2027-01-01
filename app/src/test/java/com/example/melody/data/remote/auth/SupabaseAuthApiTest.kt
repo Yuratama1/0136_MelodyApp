@@ -125,6 +125,19 @@ class SupabaseAuthApiTest {
     }
 
     @Test
+    fun resendVerificationUsesSignupTypeWithoutCreatingSession() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(200).setBody("{}"))
+
+        val response = api.resendVerification(com.example.melody.data.remote.auth.dto.AuthResendRequestDto("signup", "test@example.com"))
+        val request = server.takeRequest()
+
+        assertTrue(response.isSuccessful)
+        assertEquals("POST", request.method)
+        assertEquals("/auth/v1/resend", request.path)
+        assertEquals("""{"type":"signup","email":"test@example.com"}""", request.body.readUtf8())
+    }
+
+    @Test
     fun recoveryWithoutRedirectSendsOnlyEmailInBody() = runBlocking {
         server.enqueue(MockResponse().setResponseCode(200).setBody("{}"))
 

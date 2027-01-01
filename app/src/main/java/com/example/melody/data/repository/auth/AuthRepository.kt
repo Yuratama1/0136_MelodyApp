@@ -9,6 +9,8 @@ interface AuthRepository {
 
     suspend fun verifyEmail(email: String, token: String)
 
+    suspend fun resendVerification(email: String)
+
     suspend fun requestPasswordRecovery(email: String)
 
     suspend fun resetPassword(email: String, otp: String, newPassword: String)

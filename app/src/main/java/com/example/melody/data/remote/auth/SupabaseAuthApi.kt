@@ -2,6 +2,7 @@ package com.example.melody.data.remote.auth
 
 import com.example.melody.data.remote.auth.dto.AuthApiErrorDto
 import com.example.melody.data.remote.auth.dto.AuthRecoveryRequestDto
+import com.example.melody.data.remote.auth.dto.AuthResendRequestDto
 import com.example.melody.data.remote.auth.dto.AuthSessionDto
 import com.example.melody.data.remote.auth.dto.AuthSignUpResponseDto
 import com.example.melody.data.remote.auth.dto.AuthSignUpRequestDto
@@ -30,6 +31,9 @@ interface SupabaseAuthApi {
 
     @POST("auth/v1/verify")
     suspend fun verifyEmail(@Body request: AuthVerifyEmailRequestDto): AuthSessionDto
+
+    @POST("auth/v1/resend")
+    suspend fun resendVerification(@Body request: AuthResendRequestDto): Response<Unit>
 
     @POST("auth/v1/recover")
     suspend fun requestPasswordRecovery(

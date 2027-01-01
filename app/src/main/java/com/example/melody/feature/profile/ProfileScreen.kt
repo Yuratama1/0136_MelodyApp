@@ -3,12 +3,20 @@ package com.example.melody.feature.profile
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,6 +30,7 @@ import com.example.melody.core.common.UiState
 import com.example.melody.data.session.AuthState
 import com.example.melody.feature.auth.AuthViewModel
 import com.example.melody.feature.catalog.CatalogViewModel
+import com.example.melody.feature.auth.DisplayNameValidator
 
 @Composable
 fun ProfileScreen(
@@ -36,35 +45,61 @@ fun ProfileScreen(
     val profile = (profileState as? UiState.Success)?.data
     var showEdit by rememberSaveable { mutableStateOf(false) }
     var displayName by rememberSaveable(profile?.displayName) { mutableStateOf(profile?.displayName.orEmpty()) }
+    var editError by rememberSaveable { mutableStateOf<String?>(null) }
 
     Column(
-        modifier = Modifier.fillMaxSize(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text("Akun", style = androidx.compose.material3.MaterialTheme.typography.headlineMedium)
+        Text("Profil", style = MaterialTheme.typography.headlineMedium)
+        Text("Informasi akun dan akses Melody", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         when (val current = profileState) {
-            UiState.Loading -> CircularProgressIndicator()
-            UiState.Empty -> Text("Profil belum tersedia.")
+            UiState.Loading -> Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
+                CircularProgressIndicator(Modifier.padding(24.dp))
+            }
+            UiState.Empty -> Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
+                Text("Profil belum tersedia.", Modifier.padding(20.dp))
+            }
             is UiState.Error -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(current.message)
                 Button(onClick = catalogViewModel::refreshProfile) { Text("Muat ulang profil") }
             }
             is UiState.Success -> {
-                Text(current.data.displayName, style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
-                Text(if (current.data.role == "admin") "Admin Melody" else "Pengguna Melody")
-                if (current.data.role == "admin") {
-                    TextButton(onClick = onOpenAdminCatalog) { Text("Dashboard katalog Admin") }
+                Card(
+                    Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                ) {
+                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("NAMA", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        Text(current.data.displayName, style = MaterialTheme.typography.headlineSmall)
+                        Text(session?.email.orEmpty(), style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            if (current.data.role == "admin") "Admin" else "User",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                 }
-                TextButton(onClick = { displayName = current.data.displayName; showEdit = true }) {
-                    Text("Ubah nama tampilan")
+                if (current.data.role == "admin") {
+                    Button(onClick = onOpenAdminCatalog, modifier = Modifier.fillMaxWidth()) { Text("Dashboard Admin") }
+                }
+                Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Pengaturan profil", style = MaterialTheme.typography.titleMedium)
+                        TextButton(onClick = {
+                            displayName = current.data.displayName
+                            editError = null
+                            showEdit = true
+                        }) { Text("Ubah nama tampilan") }
+                    }
                 }
             }
         }
-        session?.email?.let { Text(it) }
         Button(
             onClick = viewModel::logout,
             enabled = logoutState !is UiState.Loading,
+            modifier = Modifier.fillMaxWidth(),
         ) {
             if (logoutState is UiState.Loading) {
                 CircularProgressIndicator()
@@ -72,6 +107,7 @@ fun ProfileScreen(
                 Text("Logout")
             }
         }
+        (logoutState as? UiState.Error)?.let { Text(it.message, color = MaterialTheme.colorScheme.error) }
     }
 
     if (showEdit) {
@@ -79,15 +115,24 @@ fun ProfileScreen(
             onDismissRequest = { showEdit = false },
             title = { Text("Nama tampilan") },
             text = {
-                OutlinedTextField(
-                    value = displayName,
-                    onValueChange = { displayName = it },
-                    label = { Text("3–50 karakter") },
-                    singleLine = true,
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = displayName,
+                        onValueChange = { displayName = it; editError = null },
+                        label = { Text("3–50 karakter") },
+                        singleLine = true,
+                    )
+                    editError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
             },
             confirmButton = {
-                Button(onClick = { catalogViewModel.updateDisplayName(displayName); showEdit = false }) {
+                Button(onClick = {
+                    editError = DisplayNameValidator.validate(displayName)
+                    if (editError == null) {
+                        catalogViewModel.updateDisplayName(displayName.trim())
+                        showEdit = false
+                    }
+                }) {
                     Text("Simpan")
                 }
             },

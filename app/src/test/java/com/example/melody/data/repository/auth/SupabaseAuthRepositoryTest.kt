@@ -139,6 +139,21 @@ class SupabaseAuthRepositoryTest {
             """{"email":"melody@example.com","token":"test-verification-code","type":"signup"}""",
             request.body.readUtf8(),
         )
+        assertEquals(0, sessionManager.persistCalls)
+    }
+
+    @Test
+    fun resendVerificationUsesSignupEndpointAndDoesNotPersistSession() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(200).setBody("{}"))
+
+        repository.resendVerification("melody@example.com")
+        val request = server.takeRequest()
+
+        assertEquals("POST", request.method)
+        assertEquals("/auth/v1/resend", request.path)
+        assertEquals("""{"type":"signup","email":"melody@example.com"}""", request.body.readUtf8())
+        assertEquals(0, sessionManager.persistCalls)
+        assertNull(sessionManager.persistedSession)
     }
 
     @Test

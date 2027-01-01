@@ -165,7 +165,21 @@ fun MelodyNavHost(
             arguments = listOf(navArgument(AuthRoute.EmailArgument) { type = NavType.StringType }),
         ) { entry ->
             val email = entry.arguments?.getString(AuthRoute.EmailArgument).orEmpty()
-            VerifyEmailScreen(email = email, viewModel = authViewModel)
+            VerifyEmailScreen(
+                email = email,
+                viewModel = authViewModel,
+                onBack = {
+                    authViewModel.clearVerificationFlowState()
+                    navController.popBackStack()
+                },
+                onVerified = {
+                    authViewModel.clearVerificationFlowState()
+                    navController.navigate(AuthRoute.Login) {
+                        popUpTo(AuthRoute.Login) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                },
+            )
         }
     }
 }

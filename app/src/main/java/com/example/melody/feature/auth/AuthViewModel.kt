@@ -16,6 +16,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 @HiltViewModel
@@ -36,6 +37,11 @@ class AuthViewModel @Inject constructor(
 
     private val _verificationState = MutableStateFlow<UiState<Unit>>(UiState.Empty)
     val verificationState: StateFlow<UiState<Unit>> = _verificationState.asStateFlow()
+
+    private val _verificationResendState = MutableStateFlow<UiState<Unit>>(UiState.Empty)
+    val verificationResendState: StateFlow<UiState<Unit>> = _verificationResendState.asStateFlow()
+    private var verificationJob: Job? = null
+    private var verificationResendJob: Job? = null
 
     private val _recoveryRequestState = MutableStateFlow<UiState<Unit>>(UiState.Empty)
     val recoveryRequestState: StateFlow<UiState<Unit>> = _recoveryRequestState.asStateFlow()
@@ -120,7 +126,7 @@ class AuthViewModel @Inject constructor(
         }
 
         _verificationState.value = UiState.Loading
-        viewModelScope.launch {
+        verificationJob = viewModelScope.launch {
             try {
                 authRepository.get().verifyEmail(email, token.trim())
                 _verificationState.value = UiState.Success(Unit)
@@ -130,6 +136,32 @@ class AuthViewModel @Inject constructor(
                 _verificationState.value = UiState.Error(exception.message ?: VERIFICATION_ERROR)
             } catch (_: Exception) {
                 _verificationState.value = UiState.Error(VERIFICATION_ERROR)
+            }
+        }
+    }
+
+    fun resendVerification(email: String) {
+        if (_verificationResendState.value is UiState.Loading) return
+        val validationMessage = PasswordRecoveryValidator.validateEmail(email)
+        if (validationMessage != null) {
+            _verificationResendState.value = UiState.Error(validationMessage)
+            return
+        }
+        if (!supabaseConfig.isConfigured) {
+            _verificationResendState.value = UiState.Error(VERIFICATION_UNAVAILABLE)
+            return
+        }
+        _verificationResendState.value = UiState.Loading
+        verificationResendJob = viewModelScope.launch {
+            try {
+                authRepository.get().resendVerification(email.trim())
+                _verificationResendState.value = UiState.Success(Unit)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (exception: AuthRepositoryException) {
+                _verificationResendState.value = UiState.Error(exception.message ?: VERIFICATION_RESEND_ERROR)
+            } catch (_: Exception) {
+                _verificationResendState.value = UiState.Error(VERIFICATION_RESEND_ERROR)
             }
         }
     }
@@ -236,7 +268,21 @@ class AuthViewModel @Inject constructor(
     }
 
     fun clearVerificationState() {
+        verificationJob?.cancel()
+        verificationJob = null
         _verificationState.value = UiState.Empty
+    }
+
+    fun clearVerificationFlowState() {
+        clearRegistrationState()
+        clearVerificationState()
+        clearVerificationResendState()
+    }
+
+    fun clearVerificationResendState() {
+        verificationResendJob?.cancel()
+        verificationResendJob = null
+        _verificationResendState.value = UiState.Empty
     }
 
     data class RegisteredEmail(val email: String)
@@ -244,6 +290,7 @@ class AuthViewModel @Inject constructor(
     private companion object {
         const val REGISTRATION_ERROR = "Registrasi gagal. Periksa kembali data Anda dan coba lagi."
         const val VERIFICATION_ERROR = "Verifikasi gagal. Periksa kode dan email Anda, lalu coba lagi."
+        const val VERIFICATION_RESEND_ERROR = "Kode verifikasi belum dapat dikirim ulang. Coba lagi nanti."
         const val VERIFICATION_FIELDS_REQUIRED = "Email dan kode verifikasi wajib tersedia."
         const val REGISTRATION_UNAVAILABLE = "Pendaftaran belum tersedia. Coba lagi nanti."
         const val VERIFICATION_UNAVAILABLE = "Verifikasi email belum tersedia. Coba lagi nanti."

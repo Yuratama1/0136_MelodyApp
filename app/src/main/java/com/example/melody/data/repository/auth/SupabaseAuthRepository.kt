@@ -4,6 +4,7 @@ import com.example.melody.data.remote.auth.SupabaseAuthApi
 import com.example.melody.data.remote.auth.dto.AuthApiErrorDto
 import com.example.melody.data.remote.auth.dto.AuthPasswordSignInRequestDto
 import com.example.melody.data.remote.auth.dto.AuthRecoveryRequestDto
+import com.example.melody.data.remote.auth.dto.AuthResendRequestDto
 import com.example.melody.data.remote.auth.dto.AuthSessionDto
 import com.example.melody.data.remote.auth.dto.AuthSignUpRequestDto
 import com.example.melody.data.remote.auth.dto.AuthUpdateUserRequestDto
@@ -85,6 +86,30 @@ class SupabaseAuthRepository @Inject constructor(
             throw cancellation
         } catch (exception: Exception) {
             throw mapException(exception, isVerification = true)
+        }
+    }
+
+    override suspend fun resendVerification(email: String) {
+        try {
+            val response = authApiProvider.get().resendVerification(
+                AuthResendRequestDto(type = SIGNUP_VERIFICATION_TYPE, email = email),
+            )
+            if (!response.isSuccessful) {
+                val error = response.errorBody()?.use { body ->
+                    runCatching { json.decodeFromString<AuthApiErrorDto>(body.string()) }.getOrNull()
+                }
+                throw AuthRepositoryException(
+                    if (isRateLimit(response.code(), error)) RATE_LIMITED else VERIFICATION_RESEND_ERROR,
+                )
+            }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (exception: AuthRepositoryException) {
+            throw exception
+        } catch (_: IOException) {
+            throw AuthRepositoryException(CONNECTION_ERROR)
+        } catch (_: Exception) {
+            throw AuthRepositoryException(VERIFICATION_RESEND_ERROR)
         }
     }
 
@@ -284,6 +309,7 @@ class SupabaseAuthRepository @Inject constructor(
         const val RECOVERY_VERIFICATION_ERROR = "Kode pemulihan tidak dapat diverifikasi. Periksa kode dan coba lagi."
         const val RECOVERY_SESSION_INVALID = "Sesi pemulihan tidak valid. Minta email pemulihan baru."
         const val INVALID_RECOVERY_CODE = "Kode OTP salah atau sudah kedaluwarsa. Minta kode pemulihan baru jika diperlukan."
+        const val VERIFICATION_RESEND_ERROR = "Kode verifikasi belum dapat dikirim ulang. Coba lagi nanti."
         const val PASSWORD_UPDATE_ERROR = "Password baru tidak dapat diperbarui. Coba lagi."
         const val RATE_LIMITED = "Terlalu banyak permintaan. Tunggu beberapa saat sebelum mencoba lagi."
     }
