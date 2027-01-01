@@ -3,11 +3,16 @@ package com.example.melody.data.repository.storage
 import com.example.melody.data.remote.storage.CatalogFileApi
 import com.example.melody.data.remote.storage.CatalogUploadResponseDto
 import com.example.melody.data.session.AuthSessionManager
+import android.util.Log
 import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.asRequestBody
+import okio.BufferedSink
+import okio.ForwardingSink
+import okio.buffer
 import retrofit2.HttpException
 
 enum class CatalogFileKind(val pathSegment: String) {
@@ -23,10 +28,14 @@ class CatalogFileUploadRepository @Inject constructor(
             .addFormDataPart("metadata",metadata.toString())
         if (file != null) {
             validate(requireNotNull(kind),file,requireNotNull(mime))
-            form.addFormDataPart("file",file.name,file.asRequestBody(mime.toMediaType()))
+            form.addFormDataPart("file",file.name,CountingFileRequestBody(file, mime))
         }
         val token = sessions.getValidAccessToken() ?: throw StorageUploadAuthenticationException()
-        val created = api.create("Bearer $token",form.build())
+        val requestBody = form.build()
+        runCatching {
+            Log.i("MelodyUpload", "multipart_cache_bytes=${file?.length() ?: 0L} request_body_bytes=${requestBody.contentLength()}")
+        }
+        val created = api.create("Bearer $token",requestBody)
         check(created.id.isNotBlank() && (file == null || created.path?.startsWith(created.id+"/") == true))
     }
 
@@ -93,6 +102,24 @@ class CatalogFileUploadRepository @Inject constructor(
     }
 
     private companion object { const val MIB = 1024L * 1024L }
+}
+
+internal class CountingFileRequestBody(private val file: File, mime: String) : RequestBody() {
+    private val delegate = file.asRequestBody(mime.toMediaType())
+    override fun contentType() = delegate.contentType()
+    override fun contentLength() = delegate.contentLength()
+    override fun writeTo(sink: BufferedSink) {
+        var written = 0L
+        val counting = object : ForwardingSink(sink) {
+            override fun write(source: okio.Buffer, byteCount: Long) {
+                super.write(source, byteCount)
+                written += byteCount
+            }
+        }.buffer()
+        delegate.writeTo(counting)
+        counting.flush()
+        runCatching { Log.i("MelodyUpload", "file_part_write_bytes=$written declared_bytes=${contentLength()}") }
+    }
 }
 
 class StorageUploadAuthenticationException : IllegalStateException("Sesi tidak tersedia. Login kembali lalu coba lagi.")
