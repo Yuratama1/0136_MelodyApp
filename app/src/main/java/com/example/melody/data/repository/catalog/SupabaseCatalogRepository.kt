@@ -7,6 +7,7 @@ import com.example.melody.data.remote.catalog.dto.ProfileDto
 import com.example.melody.data.remote.catalog.dto.SongDto
 import com.example.melody.data.remote.catalog.dto.UpsertFavoriteDto
 import com.example.melody.data.remote.catalog.dto.UpsertPlaylistDto
+import com.example.melody.data.remote.catalog.dto.UpdatePlaylistDto
 import com.example.melody.data.remote.catalog.dto.UpsertPlaylistSongDto
 import com.example.melody.data.remote.catalog.dto.UpdatePlaylistCoverDto
 import com.example.melody.data.remote.catalog.dto.UpsertGenreDto
@@ -133,6 +134,18 @@ class SupabaseCatalogRepository @Inject constructor(
         return withAuthorization { authorization ->
             api.createPlaylist(authorization, body = UpsertPlaylistDto(userId, trimmed))
                 .singleOrNull() ?: throw CatalogOperationException("Playlist tidak dapat dibuat.")
+        }
+    }
+
+    override suspend fun updatePlaylist(playlistId: String, name: String): PlaylistDto {
+        val trimmed = name.trim()
+        require(playlistId.isNotBlank() && trimmed.isNotEmpty()) { "Nama playlist wajib diisi." }
+        return withAuthorization { authorization ->
+            api.updatePlaylist(
+                authorization = authorization,
+                idFilter = eqFilter(playlistId),
+                body = UpdatePlaylistDto(trimmed),
+            ).singleOrNull() ?: throw CatalogOperationException("Playlist tidak dapat diperbarui.")
         }
     }
 

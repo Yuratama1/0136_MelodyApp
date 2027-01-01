@@ -173,6 +173,24 @@ class CatalogViewModel @Inject constructor(
         }
     }
 
+    fun updatePlaylist(playlistId: String, name: String) {
+        viewModelScope.launch {
+            try {
+                val repository = repositoryProvider.get()
+                val updated = repository.updatePlaylist(playlistId, name)
+                _library.value = UiState.Success(repository.loadLibrary())
+                val current = (_playlistContents.value as? UiState.Success)?.data
+                if (current?.playlist?.id == playlistId) {
+                    _playlistContents.value = UiState.Success(repository.loadPlaylist(updated))
+                }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (exception: Exception) {
+                _library.value = UiState.Error(exception.userMessage(), exception)
+            }
+        }
+    }
+
     fun openPlaylist(playlist: com.example.melody.data.remote.catalog.dto.PlaylistDto) {
         loadInto(_playlistContents) { repositoryProvider.get().loadPlaylist(playlist) }
     }

@@ -11,6 +11,7 @@ import com.example.melody.data.remote.catalog.dto.ProfileDto
 import com.example.melody.data.remote.catalog.dto.SongDto
 import com.example.melody.data.remote.catalog.dto.UpsertFavoriteDto
 import com.example.melody.data.remote.catalog.dto.UpsertPlaylistDto
+import com.example.melody.data.remote.catalog.dto.UpdatePlaylistDto
 import com.example.melody.data.remote.catalog.dto.UpsertPlaylistSongDto
 import com.example.melody.data.remote.catalog.dto.UpdatePlaylistCoverDto
 import com.example.melody.data.remote.catalog.dto.UpsertGenreDto
@@ -138,6 +139,14 @@ interface SupabaseCatalogApi {
         @Header("Authorization") authorization: String,
         @Header("Prefer") prefer: String = "return=representation",
         @Body body: UpsertPlaylistDto,
+    ): List<PlaylistDto>
+
+    @PATCH("rest/v1/playlists")
+    suspend fun updatePlaylist(
+        @Header("Authorization") authorization: String,
+        @Header("Prefer") prefer: String = "return=representation",
+        @Query("id") idFilter: String,
+        @Body body: UpdatePlaylistDto,
     ): List<PlaylistDto>
 
     @PATCH("rest/v1/playlists")

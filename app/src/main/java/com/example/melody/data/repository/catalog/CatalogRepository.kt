@@ -44,6 +44,7 @@ interface CatalogRepository {
     suspend fun loadProfile(userId: String): ProfileDto
     suspend fun updateDisplayName(userId: String, displayName: String): ProfileDto
     suspend fun createPlaylist(userId: String, name: String): PlaylistDto
+    suspend fun updatePlaylist(playlistId: String, name: String): PlaylistDto
     suspend fun updatePlaylistCover(playlistId: String, localPath: String): PlaylistDto
     suspend fun deletePlaylist(playlistId: String)
     suspend fun loadPlaylist(playlist: PlaylistDto): PlaylistContents
