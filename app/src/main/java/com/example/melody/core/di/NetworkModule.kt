@@ -82,7 +82,17 @@ object NetworkModule {
     @Named("ktorRetrofit")
     fun provideKtorRetrofit(config: KtorConfig, json: Json): Retrofit = Retrofit.Builder()
         .baseUrl(if (config.isConfigured) config.requireBaseUrl() else "https://ktor.invalid/")
-        .client(OkHttpClient.Builder().build())
+        .client(OkHttpClient.Builder().apply {
+            // Catalog creation can include a large Storage upload followed by a database insert.
+            callTimeout(java.time.Duration.ofSeconds(120))
+            connectTimeout(java.time.Duration.ofSeconds(15))
+            readTimeout(java.time.Duration.ofSeconds(120))
+            writeTimeout(java.time.Duration.ofSeconds(120))
+            if (BuildConfig.DEBUG) {
+                followSslRedirects(false)
+                if (config.baseUrl.startsWith("http://")) followRedirects(false)
+            }
+        }.build())
         .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
         .build()
 
