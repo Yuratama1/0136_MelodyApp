@@ -67,6 +67,14 @@ android {
     }
 
     buildTypes {
+        debug {
+            val usbUrl = providers.gradleProperty("melodyUsb").map(String::toBoolean).orElse(false)
+            buildConfigField(
+                "String",
+                "KTOR_URL",
+                if (usbUrl.get()) "\"http://127.0.0.1:8080/\"" else ktorUrl.toBuildConfigStringLiteral(),
+            )
+        }
         release {
             isMinifyEnabled = false
         }

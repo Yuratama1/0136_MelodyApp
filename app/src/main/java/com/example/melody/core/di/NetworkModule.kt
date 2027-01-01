@@ -34,7 +34,7 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideKtorConfig(): KtorConfig = KtorConfig(BuildConfig.KTOR_URL)
+    fun provideKtorConfig(): KtorConfig = KtorConfig(BuildConfig.KTOR_URL, BuildConfig.DEBUG)
 
     @Provides
     @Singleton
@@ -51,6 +51,7 @@ object NetworkModule {
     @Singleton
     fun provideOkHttpClient(apiKeyInterceptor: SupabaseApiKeyInterceptor): OkHttpClient =
         OkHttpClient.Builder()
+            .apply { if (BuildConfig.DEBUG) followSslRedirects(false) }
             .addNetworkInterceptor(apiKeyInterceptor)
             .build()
 
