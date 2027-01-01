@@ -18,6 +18,18 @@ class CatalogFileUploadRepository @Inject constructor(
     private val api: CatalogFileApi,
     private val sessions: AuthSessionManager,
 ) {
+    suspend fun create(metadata: kotlinx.serialization.json.JsonObject, kind: CatalogFileKind?, file: File?, mime: String?) {
+        val form = okhttp3.MultipartBody.Builder().setType(okhttp3.MultipartBody.FORM)
+            .addFormDataPart("metadata",metadata.toString())
+        if (file != null) {
+            validate(requireNotNull(kind),file,requireNotNull(mime))
+            form.addFormDataPart("file",file.name,file.asRequestBody(mime.toMediaType()))
+        }
+        val token = sessions.getValidAccessToken() ?: throw StorageUploadAuthenticationException()
+        val created = api.create("Bearer $token",form.build())
+        check(created.id.isNotBlank() && (file == null || created.path?.startsWith(created.id+"/") == true))
+    }
+
     suspend fun upload(
         kind: CatalogFileKind,
         catalogId: String,

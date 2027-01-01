@@ -102,6 +102,28 @@ class CatalogFileUploadRepositoryTest {
         } finally { file.delete() }
     }
 
+    @Test fun multipartCreateUsesBearerAndServerPath() = runBlocking {
+        MockWebServer().use { server ->
+            val repo = CatalogFileUploadRepository(api(server),FakeSessions())
+            val file = kotlin.io.path.createTempFile("demo",".png").toFile()
+            try {
+                file.writeBytes(byteArrayOf(1,2,3))
+                server.enqueue(MockResponse().setBody("""{"id":"row","path":"row/file.png"}"""))
+                val metadata=Json.parseToJsonElement("""{"kind":"artist","label":"Nama"}""") as kotlinx.serialization.json.JsonObject
+                repo.create(metadata,CatalogFileKind.ARTIST_IMAGE,file,"image/png")
+                val request=server.takeRequest()
+                assertEquals("/api/v1/admin/catalog",request.path)
+                assertEquals("Bearer expired-token",request.getHeader("Authorization"))
+                val body=request.body.readUtf8()
+                assertTrue(body.contains(metadata.toString()))
+                assertTrue(body.contains("filename="))
+                server.enqueue(MockResponse().setBody("""{"id":"row","path":null}"""))
+                repo.create(metadata,null,null,null)
+                assertTrue(!server.takeRequest().body.readUtf8().contains("filename="))
+            } finally { file.delete() }
+        }
+    }
+
     private fun api(server: MockWebServer): CatalogFileApi = Retrofit.Builder()
         .baseUrl(server.url("/"))
         .addConverterFactory(Json.asConverterFactory("application/json".toMediaType()))

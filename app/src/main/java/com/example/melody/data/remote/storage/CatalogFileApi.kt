@@ -16,7 +16,12 @@ data class CatalogUploadResponseDto(
     @SerialName("previous_path") val previousPath: String? = null,
 )
 
+@Serializable data class CreatedItem(val id: String, val path: String? = null)
+
 interface CatalogFileApi {
+    @POST("api/v1/admin/catalog")
+    suspend fun create(@Header("Authorization") authorization: String, @Body body: RequestBody): CreatedItem
+
     @POST("api/v1/catalog-files/{kind}/{id}")
     suspend fun upload(
         @Header("Authorization") authorization: String,
