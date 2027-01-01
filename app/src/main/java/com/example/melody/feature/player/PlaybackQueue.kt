@@ -3,7 +3,15 @@ package com.example.melody.feature.player
 import com.example.melody.data.remote.catalog.dto.SongDto
 import kotlin.random.Random
 
-enum class RepeatMode { OFF, ONE, ALL }
+enum class RepeatMode {
+    OFF, ONE, ALL;
+
+    fun nextMode(): RepeatMode = when (this) {
+        OFF -> ONE
+        ONE -> ALL
+        ALL -> OFF
+    }
+}
 
 /** In-memory queue for one app playback session. Duplicate songs are allowed. */
 data class PlaybackQueue(

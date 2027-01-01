@@ -221,11 +221,7 @@ class PlaybackManager @Inject constructor(
     }
 
     fun cycleRepeat() {
-        val next = when (queue.repeatMode) {
-            RepeatMode.OFF -> RepeatMode.ONE
-            RepeatMode.ONE -> RepeatMode.ALL
-            RepeatMode.ALL -> RepeatMode.OFF
-        }
+        val next = queue.repeatMode.nextMode()
         queue = queue.withRepeat(next)
         player.repeatMode = if (next == RepeatMode.ONE) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         publishQueue()

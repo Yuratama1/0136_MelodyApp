@@ -41,6 +41,20 @@ class PlaybackQueueTest {
         assertFalse(PlaybackQueue().start(songs, songs.lastIndex).canAdvance)
     }
 
+    @Test fun selectingQueueEntryChangesActiveSongAndRejectsInvalidIndex() {
+        val queue = PlaybackQueue().start(songs, 1)
+
+        assertEquals(songs[3], queue.select(3)?.current)
+        assertNull(queue.select(-1))
+        assertNull(queue.select(songs.size))
+    }
+
+    @Test fun repeatModeCyclesOffOneAllThenOff() {
+        assertEquals(RepeatMode.ONE, RepeatMode.OFF.nextMode())
+        assertEquals(RepeatMode.ALL, RepeatMode.ONE.nextMode())
+        assertEquals(RepeatMode.OFF, RepeatMode.ALL.nextMode())
+    }
+
     @Test fun shuffleKeepsActiveSongAndRandomizesOnlyUpcoming() {
         val queue = PlaybackQueue().start(songs, 1).withShuffle(true, Random(17))
         assertEquals(songs[1], queue.current)
