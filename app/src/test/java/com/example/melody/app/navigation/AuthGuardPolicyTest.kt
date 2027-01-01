@@ -39,6 +39,11 @@ class AuthGuardPolicyTest {
         }
         assertEquals(MelodyRoute.Home.route, AuthGuardPolicy.redirectFor(authenticated, AuthRoute.Login))
         assertEquals(MelodyRoute.Home.route, AuthGuardPolicy.redirectFor(authenticated, AuthRoute.Register))
+        assertNull(AuthGuardPolicy.redirectFor(authenticated, AdminRoute.MusicBrainz))
+        assertTrue(AuthGuardPolicy.canDisplayRoute(authenticated, AdminRoute.MusicBrainz))
+        assertEquals(AuthRoute.Login, AuthGuardPolicy.redirectFor(AuthState.Unauthenticated, AdminRoute.MusicBrainz))
+        assertFalse(AuthGuardPolicy.canDisplayRoute(AuthState.Unauthenticated, AdminRoute.MusicBrainz))
+        assertFalse(AuthGuardPolicy.canDisplayRoute(AuthState.Unauthenticated, AdminRoute.Catalog))
     }
 
     @Test

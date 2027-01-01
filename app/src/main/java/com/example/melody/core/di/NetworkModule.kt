@@ -7,6 +7,7 @@ import com.example.melody.data.remote.auth.SupabaseAuthApi
 import com.example.melody.data.remote.catalog.SupabaseCatalogApi
 import com.example.melody.data.remote.playback.PlaybackApi
 import com.example.melody.data.remote.storage.CatalogFileApi
+import com.example.melody.data.remote.musicbrainz.MusicBrainzApi
 import com.example.melody.data.repository.playback.KtorPlaybackRepository
 import com.example.melody.data.repository.playback.PlaybackRepository
 import dagger.Module
@@ -76,6 +77,11 @@ object NetworkModule {
     @Singleton
     fun provideSupabaseCatalogApi(retrofit: Retrofit): SupabaseCatalogApi =
         retrofit.create(SupabaseCatalogApi::class.java)
+
+    @Provides
+    @Singleton
+    fun provideMusicBrainzApi(retrofit: Retrofit): MusicBrainzApi =
+        retrofit.create(MusicBrainzApi::class.java)
 
     @Provides
     @Singleton

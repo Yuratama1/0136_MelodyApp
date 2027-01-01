@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.melody.core.common.UiState
 import com.example.melody.data.repository.catalog.CatalogRepository
 import com.example.melody.data.repository.catalog.CatalogSearchResults
+import com.example.melody.data.repository.catalog.CatalogDetail
 import com.example.melody.data.repository.catalog.CatalogSnapshot
 import com.example.melody.data.repository.catalog.LibrarySnapshot
 import com.example.melody.data.repository.catalog.PlaylistContents
@@ -51,6 +52,9 @@ class CatalogViewModel @Inject constructor(
     private val _playlistContents = MutableStateFlow<UiState<PlaylistContents>>(UiState.Empty)
     val playlistContents: StateFlow<UiState<PlaylistContents>> = _playlistContents.asStateFlow()
 
+    private val _detail = MutableStateFlow<UiState<CatalogDetail>>(UiState.Empty)
+    val detail: StateFlow<UiState<CatalogDetail>> = _detail.asStateFlow()
+
     private val _playlistCoverUpdate = MutableStateFlow<UiState<String>>(UiState.Empty)
     val playlistCoverUpdate: StateFlow<UiState<String>> = _playlistCoverUpdate.asStateFlow()
 
@@ -77,6 +81,24 @@ class CatalogViewModel @Inject constructor(
     }
 
     fun refreshHome() = loadInto(_home) { repositoryProvider.get().loadCatalog() }
+
+    suspend fun adminWrite(d: CatalogDraft, delete: Boolean = false) {
+        val id = d.id
+        val repo = repositoryProvider.get()
+        if (delete) repo.deleteCatalog(d.kind, requireNotNull(id))
+        else when(d.kind) {
+            "genre" -> repo.saveGenre(id,d.label,d.notes)
+            "artist" -> repo.saveArtist(id,d.label,d.notes,d.path)
+            "album" -> repo.saveAlbum(id,d.label,d.artist!!,d.year.toIntOrNull(),d.path)
+            "song" -> repo.saveSong(id,d.label,d.artist!!,d.album,d.genre,d.duration.toInt(),d.path!!,d.mbid)
+        }
+    }
+
+    fun openDetail(kind: String, id: String) = loadInto(_detail) {
+        repositoryProvider.get().loadDetail(kind, id)
+    }
+
+    fun closeDetail() { _detail.value = UiState.Empty }
 
     suspend fun publicArtworkUrl(kind: String, catalogId: String): String =
         playbackRepository.publicArtworkUrl(kind, catalogId).url
@@ -218,8 +240,8 @@ class CatalogViewModel @Inject constructor(
         target: MutableStateFlow<UiState<T>>,
         load: suspend () -> T,
     ) {
+        target.value = UiState.Loading
         viewModelScope.launch {
-            target.value = UiState.Loading
             try {
                 val result = load()
                 target.value = if (isEmptyResult(result)) UiState.Empty else UiState.Success(result)

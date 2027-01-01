@@ -21,7 +21,9 @@ object AuthGuardPolicy {
         is AuthState.Authenticated -> currentRoute != null && isProtected(currentRoute)
     }
 
-    private fun isProtected(route: String): Boolean = MelodyRoute.entries.any { it.route == route }
+    private fun isProtected(route: String): Boolean = MelodyRoute.entries.any { it.route == route } ||
+        route == PlaybackRoute.NowPlaying || route == PlaybackRoute.Queue ||
+        route == AdminRoute.MusicBrainz || route == AdminRoute.Catalog || route.startsWith(CatalogRoute.DetailBase + "/")
 
     private fun isAuthenticationRoute(route: String): Boolean = route in setOf(
         AuthRoute.Login,

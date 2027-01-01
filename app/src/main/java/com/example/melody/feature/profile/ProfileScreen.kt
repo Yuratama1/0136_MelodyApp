@@ -24,7 +24,11 @@ import com.example.melody.feature.auth.AuthViewModel
 import com.example.melody.feature.catalog.CatalogViewModel
 
 @Composable
-fun ProfileScreen(viewModel: AuthViewModel, catalogViewModel: CatalogViewModel) {
+fun ProfileScreen(
+    viewModel: AuthViewModel,
+    catalogViewModel: CatalogViewModel,
+    onOpenAdminCatalog: () -> Unit = {},
+) {
     val authState by viewModel.authState.collectAsStateWithLifecycle()
     val logoutState by viewModel.logoutState.collectAsStateWithLifecycle()
     val profileState by catalogViewModel.profile.collectAsStateWithLifecycle()
@@ -49,6 +53,9 @@ fun ProfileScreen(viewModel: AuthViewModel, catalogViewModel: CatalogViewModel) 
             is UiState.Success -> {
                 Text(current.data.displayName, style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
                 Text(if (current.data.role == "admin") "Admin Melody" else "Pengguna Melody")
+                if (current.data.role == "admin") {
+                    TextButton(onClick = onOpenAdminCatalog) { Text("Dashboard katalog Admin") }
+                }
                 TextButton(onClick = { displayName = current.data.displayName; showEdit = true }) {
                     Text("Ubah nama tampilan")
                 }
