@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -32,6 +34,7 @@ import com.example.melody.feature.catalog.EmptyMessage
 fun MusicBrainzScreen(viewModel: MusicBrainzViewModel, onBack: () -> Unit, onApplyCandidate: (CatalogDraft) -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var entity by rememberSaveable { mutableStateOf("artist") }
+    var entityExpanded by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(20.dp),
@@ -42,9 +45,24 @@ fun MusicBrainzScreen(viewModel: MusicBrainzViewModel, onBack: () -> Unit, onApp
                 TextButton(onClick = onBack) { Text("Kembali") }
                 Text("Cari metadata MusicBrainz", style = MaterialTheme.typography.headlineMedium)
                 Text("Hasil hanya ditampilkan untuk ditinjau. MusicBrainz tidak menyediakan file audio.")
-                Text("Jenis: ${entity.replaceFirstChar(Char::uppercase)}")
                 androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { viewModel.clear(); entity = nextEntity(entity) }) { Text("Ganti jenis") }
+                    androidx.compose.foundation.layout.Box {
+                        OutlinedButton(onClick = { entityExpanded = true }) {
+                            Text("Jenis: ${entity.replaceFirstChar(Char::uppercase)}")
+                        }
+                        DropdownMenu(expanded = entityExpanded, onDismissRequest = { entityExpanded = false }) {
+                            listOf("artist", "release", "recording").forEach { option ->
+                                DropdownMenuItem(
+                                    text = { Text(entityLabel(option)) },
+                                    onClick = {
+                                        entityExpanded = false
+                                        if (entity != option) viewModel.clear()
+                                        entity = option
+                                    },
+                                )
+                            }
+                        }
+                    }
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it },
@@ -85,7 +103,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.resultContent(
             when (response.status) {
                 "completed" -> "Hasil siap ditinjau${response.source?.let { " · $it" }.orEmpty()}"
                 "queued", "processing" -> "Pencarian masih antre atau diproses. Perbarui status untuk mencoba lagi."
-                "failed" -> "Pencarian gagal: ${response.error ?: "periksa koneksi dan konfigurasi worker"}"
+                "failed" -> "Pencarian gagal di layanan metadata. Coba lagi atau periksa log backend."
                 else -> "Status: ${response.status}"
             },
             style = MaterialTheme.typography.titleMedium,
@@ -111,8 +129,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.resultContent(
     }
 }
 
-private fun nextEntity(current: String): String = when (current) {
-    "artist" -> "release"
-    "release" -> "recording"
-    else -> "artist"
+private fun entityLabel(entity: String): String = when (entity) {
+    "artist" -> "Artist / Artis"
+    "release" -> "Release / Album"
+    else -> "Recording / Lagu"
 }
