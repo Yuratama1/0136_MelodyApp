@@ -14,6 +14,8 @@ data class PlaybackQueue(
 ) {
     val current: SongDto? get() = songs.getOrNull(currentIndex)
     val upcoming: List<SongDto> get() = if (currentIndex < 0) emptyList() else songs.drop(currentIndex + 1)
+    val canAdvance: Boolean
+        get() = currentIndex >= 0 && (currentIndex + 1 < songs.size || (repeatMode == RepeatMode.ALL && songs.isNotEmpty()))
 
     fun start(snapshot: List<SongDto>, selectedIndex: Int = 0): PlaybackQueue {
         require(snapshot.isNotEmpty()) { "Queue tidak boleh kosong." }
@@ -25,10 +27,9 @@ data class PlaybackQueue(
 
     /** Select the next entry. Automatic repeat-one is handled by ExoPlayer to keep the same session. */
     fun next(): PlaybackQueue? = when {
-        currentIndex < 0 -> null
+        !canAdvance -> null
         currentIndex + 1 < songs.size -> copy(currentIndex = currentIndex + 1)
-        repeatMode == RepeatMode.ALL && songs.isNotEmpty() -> copy(currentIndex = 0)
-        else -> null
+        else -> copy(currentIndex = 0)
     }
 
     /** Returns this queue when the current song should restart; otherwise selects the prior entry. */

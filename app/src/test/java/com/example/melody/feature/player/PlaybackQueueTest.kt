@@ -32,6 +32,15 @@ class PlaybackQueueTest {
         assertEquals(songs[1], queue.withRepeat(RepeatMode.ONE).next()?.current)
     }
 
+    @Test fun canAdvanceMatchesNextAvailabilityForMiniPlayer() {
+        val single = PlaybackQueue().start(listOf(songs[0]))
+        assertFalse(single.canAdvance)
+        assertFalse(single.withRepeat(RepeatMode.ONE).canAdvance)
+        assertTrue(single.withRepeat(RepeatMode.ALL).canAdvance)
+        assertTrue(PlaybackQueue().start(songs).canAdvance)
+        assertFalse(PlaybackQueue().start(songs, songs.lastIndex).canAdvance)
+    }
+
     @Test fun shuffleKeepsActiveSongAndRandomizesOnlyUpcoming() {
         val queue = PlaybackQueue().start(songs, 1).withShuffle(true, Random(17))
         assertEquals(songs[1], queue.current)

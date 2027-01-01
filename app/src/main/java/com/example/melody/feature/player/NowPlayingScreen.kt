@@ -68,8 +68,8 @@ fun NowPlayingScreen(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = playbackViewModel::previous) { Text("Sebelum") }
-            Button(onClick = playbackViewModel::toggle, enabled = state.message == null) {
-                Text(if (state.isPlaying) "Jeda" else "Putar")
+            Button(onClick = playbackViewModel::toggle, enabled = state.message == null && !state.isBuffering) {
+                Text(if (state.isBuffering) "Memuat" else if (state.isPlaying) "Jeda" else "Putar")
             }
             TextButton(onClick = playbackViewModel::next) { Text("Lanjut") }
         }

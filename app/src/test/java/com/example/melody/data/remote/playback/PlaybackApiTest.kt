@@ -20,10 +20,13 @@ class PlaybackApiTest {
                 Json.asConverterFactory("application/json".toMediaType()),
             ).build().create(PlaybackApi::class.java)
 
-            val signed = api.audioUrl("Bearer access-secret-fixture", "song-id")
+            val signedResponse = api.audioUrl("Bearer access-secret-fixture", "operation-fixture", "song-id")
             val signedRequest = server.takeRequest()
+            val signed = requireNotNull(signedResponse.body())
+            assertEquals(200, signedResponse.code())
             assertEquals("POST", signedRequest.method)
             assertEquals("Bearer access-secret-fixture", signedRequest.getHeader("Authorization"))
+            assertEquals("operation-fixture", signedRequest.getHeader("X-Melody-Playback-Operation-Id"))
             assertEquals(1800, signed.expiresIn)
             assertEquals("https://signed.example/audio", signed.url)
 

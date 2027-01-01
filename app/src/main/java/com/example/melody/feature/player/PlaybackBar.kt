@@ -1,7 +1,6 @@
 package com.example.melody.feature.player
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,6 +15,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.melody.feature.catalog.formatDuration
 
@@ -26,13 +27,12 @@ fun PlaybackBar(
     onOpenQueue: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val song = state.song ?: return
+    val song = state.song ?: state.queue.getOrNull(state.currentQueueIndex) ?: return
     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(
                     Modifier.weight(1f).clickable(onClick = onOpenNowPlaying).padding(vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Text(song.title, style = MaterialTheme.typography.titleSmall, maxLines = 1)
                     Text(
@@ -42,15 +42,30 @@ fun PlaybackBar(
                         maxLines = 1,
                     )
                 }
-                TextButton(onClick = viewModel::previous) { Text("Sebelum") }
-                TextButton(onClick = viewModel::toggle, enabled = state.message == null) {
-                    Text(if (state.isPlaying) "Jeda" else "Putar")
+                TextButton(
+                    onClick = { if (state.message != null) viewModel.retryCurrentTrack() else viewModel.toggle() },
+                    enabled = !state.isBuffering,
+                ) {
+                    Text(if (state.message != null) "Coba" else if (state.isPlaying) "Jeda" else "Putar")
                 }
-                TextButton(onClick = viewModel::next) { Text("Lanjut") }
                 TextButton(onClick = onOpenQueue) { Text("Queue") }
-                TextButton(onClick = viewModel::stop) { Text("Tutup") }
+                TextButton(
+                    onClick = viewModel::next,
+                    enabled = !state.isBuffering && state.canAdvance,
+                ) { Text("Next") }
+                TextButton(onClick = viewModel::stop, modifier = Modifier.semantics {
+                    contentDescription = "Stop dan tutup mini-player"
+                }) { Text("Stop") }
             }
-            if (state.isBuffering) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (state.isBuffering) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+            } else {
+                val duration = (state.durationMs.takeIf { it > 0 } ?: song.duration.toLong()).coerceAtLeast(1L)
+                LinearProgressIndicator(
+                    progress = { (state.positionMs.toFloat() / duration).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenNowPlaying),
+                )
+            }
             if (state.historyRetryAvailable) {
                 TextButton(onClick = viewModel::retryHistory) { Text("Coba simpan riwayat lagi") }
             }

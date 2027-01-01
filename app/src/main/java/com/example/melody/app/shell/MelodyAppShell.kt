@@ -97,39 +97,43 @@ fun MelodyAppShell(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
             if (showBottomBar) {
-                if (route != PlaybackRoute.NowPlaying && route != PlaybackRoute.Queue) {
+                Column {
                     PlaybackBar(
                         playbackViewModel,
-                        onOpenNowPlaying = { navController.navigate(PlaybackRoute.NowPlaying) },
-                        onOpenQueue = { navController.navigate(PlaybackRoute.Queue) },
+                        onOpenNowPlaying = {
+                            if (route != PlaybackRoute.NowPlaying) navController.navigate(PlaybackRoute.NowPlaying)
+                        },
+                        onOpenQueue = {
+                            if (route != PlaybackRoute.Queue) navController.navigate(PlaybackRoute.Queue)
+                        },
                     )
-                }
-                NavigationBar(
-                    containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surface,
-                    tonalElevation = 3.dp,
-                ) {
-                    MelodyRoute.entries.forEach { destination ->
-                        val selected = currentDestination?.route == destination.route ||
-                            (route == AdminRoute.Catalog && destination == MelodyRoute.Profile)
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = {
-                                navController.navigate(destination.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
+                    NavigationBar(
+                        containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surface,
+                        tonalElevation = 3.dp,
+                    ) {
+                        MelodyRoute.entries.forEach { destination ->
+                            val selected = currentDestination?.route == destination.route ||
+                                (route == AdminRoute.Catalog && destination == MelodyRoute.Profile)
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = {
+                                    navController.navigate(destination.route) {
+                                        popUpTo(navController.graph.findStartDestination().id) {
+                                            saveState = true
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = true
                                     }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            icon = {
-                                Icon(
-                                    imageVector = destination.icon,
-                                    contentDescription = destination.label,
-                                )
-                            },
-                            label = { Text(destination.label) },
-                        )
+                                },
+                                icon = {
+                                    Icon(
+                                        imageVector = destination.icon,
+                                        contentDescription = destination.label,
+                                    )
+                                },
+                                label = { Text(destination.label) },
+                            )
+                        }
                     }
                 }
             }

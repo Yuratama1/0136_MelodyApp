@@ -7,6 +7,7 @@ import retrofit2.http.Header
 import retrofit2.http.POST
 import retrofit2.http.GET
 import retrofit2.http.Path
+import retrofit2.Response
 
 @Serializable
 data class AudioUrlDto(val url: String, @SerialName("expires_in") val expiresIn: Int)
@@ -44,8 +45,9 @@ interface PlaybackApi {
     @POST("api/v1/songs/{id}/audio-url")
     suspend fun audioUrl(
         @Header("Authorization") authorization: String,
+        @Header("X-Melody-Playback-Operation-Id") operationId: String,
         @Path("id") songId: String,
-    ): AudioUrlDto
+    ): Response<AudioUrlDto>
 
     @POST("api/v1/play-history")
     suspend fun recordPlayHistory(

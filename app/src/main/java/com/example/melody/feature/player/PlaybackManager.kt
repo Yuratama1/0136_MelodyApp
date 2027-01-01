@@ -2,6 +2,7 @@ package com.example.melody.feature.player
 
 import android.content.Context
 import android.os.SystemClock
+import android.util.Log
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -37,7 +38,12 @@ data class PlaybackUiState(
     val currentQueueIndex: Int = -1,
     val shuffleEnabled: Boolean = false,
     val repeatMode: RepeatMode = RepeatMode.OFF,
-)
+) {
+    val canAdvance: Boolean
+        get() = currentQueueIndex >= 0 && (
+            currentQueueIndex + 1 < queue.size || (repeatMode == RepeatMode.ALL && queue.isNotEmpty())
+        )
+}
 
 @Singleton
 class PlaybackManager @Inject constructor(
@@ -59,13 +65,15 @@ class PlaybackManager @Inject constructor(
     private var trackLoadJob: Job? = null
     private var urlRenewalJob: Job? = null
     private var queue = PlaybackQueue()
-    private val failedQueueEntries = mutableSetOf<Int>()
+    private var operationId: String = ""
+    private var prepareStartedAt: Long? = null
 
     init {
         player.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 tracker?.setPlaying(isPlaying)
                 _state.value = _state.value.copy(isPlaying = isPlaying)
+                Log.i(TAG, "playback_stage=media3_isPlaying result=$isPlaying operation_id=$operationId")
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -73,6 +81,11 @@ class PlaybackManager @Inject constructor(
                     isBuffering = playbackState == Player.STATE_BUFFERING,
                     durationMs = player.duration.takeIf { it > 0 } ?: song?.duration?.toLong() ?: 0L,
                 )
+                if (playbackState == Player.STATE_READY) {
+                    val startedAt = prepareStartedAt
+                    Log.i(TAG, "playback_stage=media3_state_ready duration_ms=${startedAt?.let { SystemClock.elapsedRealtime() - it } ?: 0} operation_id=$operationId")
+                    prepareStartedAt = null
+                }
                 if (playbackState == Player.STATE_ENDED && queue.repeatMode != RepeatMode.ONE) {
                     advanceAfterEnd()
                 }
@@ -88,7 +101,12 @@ class PlaybackManager @Inject constructor(
 
             override fun onPlayerError(error: PlaybackException) {
                 if (song == null || renewingUrl) return
-                if (renewalGate.beginRenewal()) renewExpiredUrl() else skipAfterFailure()
+                Log.w(TAG, "playback_stage=media3_error code=${error.errorCodeName} exception=${error.javaClass.simpleName} operation_id=$operationId")
+                if (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && renewalGate.beginRenewal()) {
+                    renewExpiredUrl()
+                } else {
+                    failCurrentTrack(PlaybackFailureClassifier.fromMedia3(error.errorCodeName))
+                }
             }
         })
         monitor = scope.launch {
@@ -124,14 +142,27 @@ class PlaybackManager @Inject constructor(
     fun play(song: SongDto) = playQueue(listOf(song))
 
     fun playQueue(snapshot: List<SongDto>, selectedIndex: Int = 0) {
-        if (snapshot.isEmpty()) return
+        if (snapshot.isEmpty() || _state.value.isBuffering) return
         trackLoadJob?.cancel()
         urlRenewalJob?.cancel()
         trackLoadJob = scope.launch {
             queue = PlaybackQueue().start(snapshot, selectedIndex)
-            failedQueueEntries.clear()
+            operationId = UUID.randomUUID().toString()
+            Log.i(TAG, "playback_stage=song_selected operation_id=$operationId")
             player.repeatMode = Player.REPEAT_MODE_OFF
             publishQueue()
+            queue.current?.let { selected ->
+                _state.value = _state.value.copy(
+                    song = selected,
+                    isPlaying = false,
+                    isBuffering = true,
+                    positionMs = 0,
+                    durationMs = selected.duration.toLong(),
+                    message = null,
+                    historyMessage = null,
+                    historyRetryAvailable = false,
+                )
+            }
             startCurrentTrack()
         }
     }
@@ -146,14 +177,15 @@ class PlaybackManager @Inject constructor(
     }
 
     fun next() {
+        if (_state.value.isBuffering) return
         val nextQueue = queue.next() ?: return
-        failedQueueEntries.clear()
         queue = nextQueue
         publishQueue()
         requestCurrentTrack()
     }
 
     fun previous() {
+        if (_state.value.isBuffering) return
         val previousQueue = queue.previous(player.currentPosition) ?: return
         if (previousQueue.currentIndex == queue.currentIndex) {
             player.seekTo(0)
@@ -161,14 +193,13 @@ class PlaybackManager @Inject constructor(
             return
         }
         queue = previousQueue
-        failedQueueEntries.clear()
         publishQueue()
         requestCurrentTrack()
     }
 
     fun selectQueue(index: Int) {
+        if (_state.value.isBuffering) return
         val selected = queue.select(index) ?: return
-        failedQueueEntries.clear()
         queue = selected
         publishQueue()
         requestCurrentTrack()
@@ -211,6 +242,8 @@ class PlaybackManager @Inject constructor(
         player.pause()
         player.stop()
         song = current
+        prepareStartedAt = null
+        if (operationId.isBlank()) operationId = UUID.randomUUID().toString()
         sessionId = UUID.randomUUID().toString()
         tracker = PlaybackThresholdTracker(current.duration.toLong())
         recorded = false
@@ -227,18 +260,26 @@ class PlaybackManager @Inject constructor(
             historyMessage = null,
             historyRetryAvailable = false,
         )
+        val requestStartedAt = SystemClock.elapsedRealtime()
         try {
-            val response = repository.audioUrl(current.id)
+            Log.i(TAG, "playback_stage=audio_url_started operation_id=$operationId")
+            val response = repository.audioUrl(current.id, operationId)
             require(response.expiresIn == 1800 && response.url.startsWith("https://")) {
                 "Backend mengembalikan signed URL yang tidak valid."
             }
+            Log.i(TAG, "playback_stage=audio_url_received duration_ms=${SystemClock.elapsedRealtime() - requestStartedAt} expires_in=${response.expiresIn} operation_id=$operationId")
+            prepareStartedAt = SystemClock.elapsedRealtime()
+            Log.i(TAG, "playback_stage=media3_prepare result=started operation_id=$operationId")
             player.setMediaItem(MediaItem.fromUri(response.url))
             player.prepare()
             player.playWhenReady = true
         } catch (cancellation: CancellationException) {
             throw cancellation
-        } catch (_: Exception) {
-            skipAfterFailure()
+        } catch (error: Exception) {
+            val failure = PlaybackFailureClassifier.fromRequest(error)
+            val status = (error as? retrofit2.HttpException)?.code()?.let { " status=$it" }.orEmpty()
+            Log.w(TAG, "playback_stage=audio_url_error duration_ms=${SystemClock.elapsedRealtime() - requestStartedAt}$status code=${failure.code} exception=${error.javaClass.simpleName} operation_id=$operationId")
+            failCurrentTrack(failure)
         }
     }
 
@@ -255,6 +296,7 @@ class PlaybackManager @Inject constructor(
         trackLoadJob?.cancel()
         urlRenewalJob?.cancel()
         renewingUrl = false
+        operationId = UUID.randomUUID().toString()
         trackLoadJob = scope.launch { startCurrentTrack() }
     }
 
@@ -269,19 +311,16 @@ class PlaybackManager @Inject constructor(
         requestCurrentTrack()
     }
 
-    private fun skipAfterFailure() {
-        failedQueueEntries += queue.currentIndex
-        if (failedQueueEntries.size >= queue.songs.size.coerceAtLeast(1)) {
-            _state.value = _state.value.copy(isPlaying = false, isBuffering = false, message = "Audio tidak dapat diputar.")
-            return
-        }
-        val nextQueue = queue.next()
-        if (nextQueue == null) {
-            _state.value = _state.value.copy(isPlaying = false, isBuffering = false, message = "Audio tidak dapat diputar.")
-            return
-        }
-        queue = nextQueue
-        publishQueue()
+    private fun failCurrentTrack(failure: PlaybackFailure) {
+        prepareStartedAt = null
+        _state.value = _state.value.copy(isPlaying = false, isBuffering = false, message = failure.message)
+        Log.w(TAG, "playback_stage=complete result=failed code=${failure.code} operation_id=$operationId")
+    }
+
+    fun retryCurrentTrack() {
+        if (queue.current == null || _state.value.isBuffering) return
+        operationId = UUID.randomUUID().toString()
+        _state.value = _state.value.copy(message = null, isPlaying = false, isBuffering = true)
         requestCurrentTrack()
     }
 
@@ -327,6 +366,8 @@ class PlaybackManager @Inject constructor(
         tracker = null
         recorded = false
         queue = PlaybackQueue()
+        operationId = ""
+        prepareStartedAt = null
         renewalGate = SignedUrlRenewalGate()
         recordJob?.cancel()
         trackLoadJob?.cancel()
@@ -346,22 +387,30 @@ class PlaybackManager @Inject constructor(
         val resumeAt = player.currentPosition.coerceAtLeast(0L)
         urlRenewalJob?.cancel()
         urlRenewalJob = scope.launch {
+            val refreshStartedAt = SystemClock.elapsedRealtime()
             try {
-                val response = repository.audioUrl(currentSong.id)
+                val response = repository.audioUrl(currentSong.id, operationId)
                 require(response.expiresIn == 1800 && response.url.startsWith("https://"))
+                prepareStartedAt = SystemClock.elapsedRealtime()
                 player.setMediaItem(MediaItem.fromUri(response.url), resumeAt)
                 player.prepare()
                 player.playWhenReady = true
                 _state.value = _state.value.copy(message = null)
+                Log.i(TAG, "playback_stage=signed_url_refresh result=success duration_ms=${SystemClock.elapsedRealtime() - refreshStartedAt} operation_id=$operationId")
             } catch (cancellation: CancellationException) {
                 throw cancellation
-            } catch (_: Exception) {
-                skipAfterFailure()
+            } catch (error: Exception) {
+                val failure = PlaybackFailureClassifier.fromRequest(error)
+                Log.w(TAG, "playback_stage=signed_url_refresh result=failed duration_ms=${SystemClock.elapsedRealtime() - refreshStartedAt} code=${failure.code} exception=${error.javaClass.simpleName} operation_id=$operationId")
+                failCurrentTrack(failure)
             } finally {
                 renewingUrl = false
             }
         }
     }
 
-    private companion object { const val POLL_INTERVAL_MS = 250L }
+    private companion object {
+        const val POLL_INTERVAL_MS = 250L
+        const val TAG = "MelodyPlayback"
+    }
 }

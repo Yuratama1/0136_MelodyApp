@@ -10,15 +10,45 @@ import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
+import okhttp3.mockwebserver.SocketPolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import retrofit2.HttpException
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
 
 class PlaybackRepositoryTest {
+    @Test fun signedUrlTransportFailureDoesNotRetryCreateRequest() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
+            val sessions = FakeSessions()
+            val repository = KtorPlaybackRepository(api(server), sessions, KtorConfig("https://ktor.example/"))
+
+            runCatching { repository.audioUrl("song-id", "operation-fixture") }
+
+            assertEquals(1, server.requestCount)
+            assertEquals(0, sessions.refreshCalls)
+        }
+    }
+
+    @Test fun signedUrlHttpFailureExposesStatusWithoutRetrying() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setResponseCode(503).setBody("""{"error":"storage_unavailable"}"""))
+            val sessions = FakeSessions()
+            val repository = KtorPlaybackRepository(api(server), sessions, KtorConfig("https://ktor.example/"))
+
+            val error = runCatching { repository.audioUrl("song-id", "operation-fixture") }.exceptionOrNull()
+
+            assertTrue(error is HttpException)
+            assertEquals(503, (error as HttpException).code())
+            assertEquals(1, server.requestCount)
+            assertEquals(0, sessions.refreshCalls)
+        }
+    }
+
     @Test fun signedUrl401RefreshesSessionAndDoesNotLogOrPersistUrl() = runBlocking {
         MockWebServer().use { server ->
             var calls = 0
@@ -32,11 +62,15 @@ class PlaybackRepositoryTest {
             val api = api(server)
             val sessions = FakeSessions()
             val repository = KtorPlaybackRepository(api, sessions, KtorConfig("https://ktor.example/"))
-            val result = repository.audioUrl("song-id")
+            val result = repository.audioUrl("song-id", "operation-fixture")
             assertEquals("https://signed.example/fresh", result.url)
             assertEquals(1, sessions.refreshCalls)
-            assertEquals("Bearer old-token", server.takeRequest().getHeader("Authorization"))
-            assertEquals("Bearer new-token", server.takeRequest().getHeader("Authorization"))
+            val firstRequest = server.takeRequest()
+            val refreshedRequest = server.takeRequest()
+            assertEquals("Bearer old-token", firstRequest.getHeader("Authorization"))
+            assertEquals("Bearer new-token", refreshedRequest.getHeader("Authorization"))
+            assertEquals("operation-fixture", firstRequest.getHeader("X-Melody-Playback-Operation-Id"))
+            assertEquals("operation-fixture", refreshedRequest.getHeader("X-Melody-Playback-Operation-Id"))
         }
     }
 

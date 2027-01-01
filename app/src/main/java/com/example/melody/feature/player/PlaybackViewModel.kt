@@ -39,6 +39,7 @@ class PlaybackViewModel @Inject constructor(
     fun seekTo(positionMs: Long) = manager.seekTo(positionMs)
     fun toggle() = manager.toggle()
     fun stop() = manager.stop()
+    fun retryCurrentTrack() = manager.retryCurrentTrack()
     fun retryHistory() = manager.retryHistory()
 
     override fun onCleared() {
