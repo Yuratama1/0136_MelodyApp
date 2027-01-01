@@ -23,6 +23,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
@@ -30,6 +31,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.example.melody.core.common.UiState
 import com.example.melody.data.remote.catalog.dto.PlaylistDto
 import com.example.melody.data.remote.catalog.dto.SongDto
@@ -50,10 +53,14 @@ fun LibraryScreen(
     playbackViewModel: PlaybackViewModel,
     onOpenDetail: (String, String) -> Unit = { _, _ -> },
 ) {
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.refreshLibrary()
+    }
     val state by viewModel.library.collectAsStateWithLifecycle()
     val playlistState by viewModel.playlistContents.collectAsStateWithLifecycle()
     var showCreate by rememberSaveable { mutableStateOf(false) }
     var playlistName by rememberSaveable { mutableStateOf("") }
+    var playlistToRename by remember { mutableStateOf<PlaylistDto?>(null) }
     var songToAdd by rememberSaveable { mutableStateOf<SongDto?>(null) }
     var pendingCoverPlaylistId by rememberSaveable { mutableStateOf<String?>(null) }
     val library = (state as? UiState.Success)?.data
@@ -105,6 +112,7 @@ fun LibraryScreen(
                         PlaylistRow(
                             playlist = playlist,
                             onOpen = { viewModel.openPlaylist(playlist) },
+                            onRename = { playlistToRename = playlist },
                             onDelete = { viewModel.deletePlaylist(playlist.id) },
                             onChooseCover = {
                                 viewModel.clearPlaylistCoverUpdate()
@@ -165,6 +173,32 @@ fun LibraryScreen(
         )
     }
 
+    playlistToRename?.let { playlist ->
+        var editedName by rememberSaveable(playlist.id) { mutableStateOf(playlist.name) }
+        AlertDialog(
+            onDismissRequest = { playlistToRename = null },
+            title = { Text("Ubah nama playlist") },
+            text = {
+                OutlinedTextField(
+                    value = editedName,
+                    onValueChange = { editedName = it },
+                    label = { Text("Nama playlist") },
+                    singleLine = true,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.updatePlaylist(playlist.id, editedName)
+                        playlistToRename = null
+                    },
+                    enabled = editedName.isNotBlank(),
+                ) { Text("Simpan") }
+            },
+            dismissButton = { TextButton(onClick = { playlistToRename = null }) { Text("Batal") } },
+        )
+    }
+
     songToAdd?.let { song ->
         AlertDialog(
             onDismissRequest = { songToAdd = null },
@@ -205,6 +239,7 @@ fun LibraryScreen(
 private fun PlaylistRow(
     playlist: PlaylistDto,
     onOpen: () -> Unit,
+    onRename: () -> Unit,
     onDelete: () -> Unit,
     onChooseCover: () -> Unit,
     coverFile: File?,
@@ -222,6 +257,7 @@ private fun PlaylistRow(
             playlist.description?.takeIf(String::isNotBlank)?.let { Text(it) }
         }
         TextButton(onClick = onChooseCover) { Text("Sampul") }
+        TextButton(onClick = onRename) { Text("Ubah nama") }
         TextButton(onClick = onOpen) { Text("Buka") }
         TextButton(onClick = onDelete) { Text("Hapus") }
     }
