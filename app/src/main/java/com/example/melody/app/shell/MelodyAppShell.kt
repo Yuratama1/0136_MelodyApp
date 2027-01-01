@@ -83,7 +83,7 @@ fun MelodyAppShell(authViewModel: AuthViewModel, catalogViewModel: CatalogViewMo
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
             if (showBottomBar) {
-                NavigationBar {
+                NavigationBar(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surface) {
                     MelodyRoute.entries.forEach { destination ->
                         val selected = currentDestination?.route == destination.route
                         NavigationBarItem(

@@ -33,7 +33,13 @@ fun MelodyNavHost(
         startDestination = MelodyRoute.Home.route,
         modifier = modifier,
     ) {
-        composable(MelodyRoute.Home.route) { HomeScreen(catalogViewModel, playbackViewModel) }
+        composable(MelodyRoute.Home.route) {
+            HomeScreen(
+                viewModel = catalogViewModel,
+                playbackViewModel = playbackViewModel,
+                onOpenSearch = { navController.navigate(MelodyRoute.Search.route) },
+            )
+        }
         composable(MelodyRoute.Search.route) { SearchScreen(catalogViewModel, playbackViewModel) }
         composable(MelodyRoute.Library.route) { LibraryScreen(catalogViewModel, playbackViewModel) }
         composable(MelodyRoute.Profile.route) {
